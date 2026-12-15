@@ -25,6 +25,8 @@ def default_data_dir() -> Path:
     if env := os.environ.get("PERFO_DATA_DIR"):
         return Path(env)
     if FROZEN:
+        if sys.platform == "darwin":
+            return Path.home() / "Library" / "Application Support" / "PerfoDaily"
         base = os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
         return Path(base) / "PerfoDaily"
     return BASE_DIR / "data"

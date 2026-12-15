@@ -93,10 +93,11 @@ def main() -> None:
     icon(512).save(OUT / "icon.png")
     icon(256).save(OUT / "icon.ico", sizes=[(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (16, 16)])
     icon(32).save(OUT / "tray.png")
+    icon(1024).save(OUT / "icon.icns", sizes=[(16, 16), (32, 32), (64, 64), (128, 128), (256, 256), (512, 512), (1024, 1024)])
     wizard_image(logo, args.bg, 164, 314, "Perfo Daily").save(OUT / "wizard.bmp")
     wizard_image(logo, args.bg, 55, 58, None).save(OUT / "wizard-small.bmp")
     DESKTOP_BUILD.mkdir(parents=True, exist_ok=True)
-    for f in ("icon.ico", "icon.png", "tray.png"):
+    for f in ("icon.ico", "icon.png", "tray.png", "icon.icns"):
         shutil.copy(OUT / f, DESKTOP_BUILD / f)
     print(f"Ikony zapisane w {OUT} i {DESKTOP_BUILD}")
 

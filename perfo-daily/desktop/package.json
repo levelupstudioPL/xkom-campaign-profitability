@@ -1,7 +1,7 @@
 {
   "name": "perfo-daily-desktop",
   "productName": "Perfo Daily",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Codzienna shortlista poprawek kampanii Google Ads (x-kom / Neonet) — klient desktopowy",
   "author": "Level Up Michał Dziwniel",
   "license": "UNLICENSED",
@@ -33,7 +33,7 @@
       "runAfterFinish": true,
       "language": "1045"
     },
-    "mac": { "target": ["dmg"], "category": "public.app-category.business" },
+    "mac": { "target": ["dir"], "category": "public.app-category.business", "icon": "build/icon.icns", "identity": null },
     "linux": { "target": ["AppImage"], "category": "Office" }
   }
 }

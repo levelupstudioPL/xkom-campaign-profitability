@@ -21,6 +21,7 @@ def main() -> None:
     p.add_argument("--no-browser", action="store_true")
     p.add_argument("--run-daily", action="store_true", help="synchronizacja API + przeliczenie + weryfikacja i wyjście (Harmonogram zadań)")
     p.add_argument("--reset-admin", action="store_true", help="otwiera w przeglądarce stronę ustawienia nowego hasła administratora")
+    p.add_argument("--uninstall-launchagents", action="store_true", help="macOS: usuwa autostart i codzienne zadanie")
     args = p.parse_args()
     os.environ.setdefault("PORT", str(args.port))
 
@@ -34,6 +35,11 @@ def main() -> None:
     if args.run_daily:
         _run_daily()
         return
+    if args.uninstall_launchagents:
+        _launchagents(install=False, port=args.port)
+        return
+    if sys.platform == "darwin" and getattr(sys, "frozen", False) and not args.no_browser:
+        _launchagents(install=True, port=args.port)
 
     url = f"http://{args.host}:{args.port}/"
     if args.reset_admin:
@@ -90,6 +96,34 @@ def _run_daily() -> None:
             run = run_account(db, acc, run_date)
             log.info("[%s] run %s: kandydatów %s, kart %s", acc.key, run.status, run.candidates, run.cards_created)
         log.info("zweryfikowano kart: %s", verify_due(db, dt.date.today()))
+
+
+def _launchagents(install: bool, port: int) -> None:
+    """macOS: autostart serwera przy logowaniu + codzienne przeliczenie 07:00 (~/Library/LaunchAgents)."""
+    import plistlib
+    import subprocess
+    from pathlib import Path
+
+    log = logging.getLogger("perfo.launchd")
+    exe = sys.executable
+    agents = Path.home() / "Library" / "LaunchAgents"
+    agents.mkdir(parents=True, exist_ok=True)
+    items = {
+        "pl.levelupstudio.perfodaily.server": {"ProgramArguments": [exe, "--no-browser", "--port", str(port)], "RunAtLoad": True, "KeepAlive": False},
+        "pl.levelupstudio.perfodaily.daily": {"ProgramArguments": [exe, "--run-daily"], "StartCalendarInterval": {"Hour": 7, "Minute": 0}},
+    }
+    for label, body in items.items():
+        plist = agents / f"{label}.plist"
+        if install:
+            if plist.exists():
+                continue
+            plist.write_bytes(plistlib.dumps({"Label": label, **body, "StandardOutPath": "/tmp/perfodaily.log", "StandardErrorPath": "/tmp/perfodaily.log"}))
+            subprocess.run(["launchctl", "load", str(plist)], check=False)
+            log.info("zarejestrowano %s", label)
+        elif plist.exists():
+            subprocess.run(["launchctl", "unload", str(plist)], check=False)
+            plist.unlink()
+            log.info("usunięto %s", label)
 
 
 def _port_in_use(host: str, port: int) -> bool:

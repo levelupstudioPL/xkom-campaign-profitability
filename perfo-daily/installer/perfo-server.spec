@@ -8,7 +8,8 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 ROOT = Path(SPECPATH).resolve().parent          # perfo-daily/
 BACKEND = ROOT / "backend"
 DIST = ROOT / "frontend" / "dist"
-ICON = ROOT / "installer" / "branding" / "out" / "icon.ico"
+import sys as _sys
+ICON = ROOT / "installer" / "branding" / "out" / ("icon.icns" if _sys.platform == "darwin" else "icon.ico")
 assert DIST.exists(), "Najpierw zbuduj frontend: cd frontend && npm run build"
 
 block_cipher = None
@@ -55,3 +56,7 @@ exe = EXE(
     icon=str(ICON) if ICON.exists() else None,
 )
 coll = COLLECT(exe, a.binaries, a.zipfiles, a.datas, strip=False, upx=False, name="PerfoDailyServer")
+if _sys.platform == "darwin":
+    app = BUNDLE(coll, name="Perfo Daily Server.app", icon=str(ICON) if ICON.exists() else None,
+                 bundle_identifier="pl.levelupstudio.perfodaily.server",
+                 info_plist={"LSUIElement": True, "CFBundleDisplayName": "Perfo Daily Server", "NSHighResolutionCapable": True})

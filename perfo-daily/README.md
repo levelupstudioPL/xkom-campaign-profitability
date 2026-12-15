@@ -45,6 +45,15 @@ Serwer domyślnie nasłuchuje tylko na tym komputerze (`127.0.0.1`). Żeby specj
 `%LOCALAPPDATA%\PerfoDaily\.env` ustaw `HOST=0.0.0.0` i `TRUSTED_ORIGINS=http://<adres-ip-komputera>:8000`, a w zaporze
 Windows otwórz port 8000 dla sieci prywatnej. Docelowo (F1) serwer stoi na VM x-kom za HTTPS.
 
+### macOS
+
+Z *Releases* pobierz `PerfoDaily-<wersja>-mac-arm64.dmg` (Apple Silicon) lub `-mac-x64.dmg` (Intel). W obrazie są dwie
+aplikacje: **Perfo Daily Server** (serwer; przy pierwszym starcie kreator konta, autostart i codzienne przeliczenie 07:00
+przez LaunchAgents) i **Perfo Daily** (klient w pasku menu). Aplikacje są podpisane tylko ad hoc — przy pierwszym
+uruchomieniu macOS pokaże ostrzeżenie: *prawy klik → Otwórz* lub *Ustawienia → Prywatność i ochrona → Otwórz mimo to*.
+Reset hasła: ikona Perfo Daily w pasku menu → *Resetuj hasło administratora…*. Dane: `~/Library/Application Support/PerfoDaily`.
+Build lokalny: `bash installer/build-mac.sh` (Xcode CLT, Python, Node).
+
 ### Budowanie instalatora
 
 - **GitHub Actions** (bez niczego lokalnie): *Actions → „Perfo Daily — instalator Windows” → Run workflow* — plik

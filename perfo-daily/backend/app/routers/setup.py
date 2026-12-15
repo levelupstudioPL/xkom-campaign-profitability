@@ -104,6 +104,13 @@ def create_first_admin(body: SetupIn, request: Request, response: Response, db: 
             "must_change_password": False, "csrf_token": csrf}
 
 
+@router.post("/reset-request")
+def reset_request(request: Request):
+    """Aplikacja desktopowa na komputerze serwera: wygeneruj jednorazowy link resetu (tylko z 127.0.0.1)."""
+    _local_only(request)
+    return {"reset_url": f"{request.url.scheme}://{request.headers.get('host', '127.0.0.1')}/?reset={create_reset_token()}"}
+
+
 @router.get("/reset/{token}")
 def reset_info(token: str, request: Request, db: Session = Depends(get_db)):
     _local_only(request)

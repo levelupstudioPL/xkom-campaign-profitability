@@ -19,11 +19,14 @@ let quitting = false;
 function loadConfig() {
   // 1) konfiguracja użytkownika; 2) default-config.json obok exe (zapisuje instalator, gdy serwer jest na tym komputerze)
   try { config = { ...config, ...JSON.parse(fs.readFileSync(CONFIG_PATH(), "utf8")) }; return; } catch { /* pierwsze uruchomienie */ }
-  try {
-    const def = path.join(path.dirname(process.execPath), "default-config.json");
-    config = { ...config, ...JSON.parse(fs.readFileSync(def, "utf8")) };
-    saveConfig();
-  } catch { /* brak domyślnej konfiguracji */ }
+  for (const dir of [path.dirname(process.execPath), process.resourcesPath]) {
+    try {
+      const def = path.join(dir, "default-config.json");
+      config = { ...config, ...JSON.parse(fs.readFileSync(def, "utf8")) };
+      saveConfig();
+      return;
+    } catch { /* brak domyślnej konfiguracji w tym miejscu */ }
+  }
 }
 function saveConfig() {
   fs.mkdirSync(path.dirname(CONFIG_PATH()), { recursive: true });
@@ -94,6 +97,7 @@ function createTray() {
     { label: "Pokaż Perfo Daily", click: () => { win.show(); win.focus(); } },
     { label: "Odśwież", click: () => win.webContents.reload() },
     { label: "Zmień serwer…", click: () => { win.show(); showConnect(); } },
+    { label: "Resetuj hasło administratora…", click: resetAdmin },
     { type: "separator" },
     { label: "Uruchamiaj przy starcie systemu", type: "checkbox", checked: config.openAtLogin,
       click: (item) => { config.openAtLogin = item.checked; saveConfig(); app.setLoginItemSettings({ openAtLogin: item.checked }); } },
@@ -103,6 +107,20 @@ function createTray() {
     { label: "Zakończ", click: () => { quitting = true; app.quit(); } },
   ]));
   tray.on("double-click", () => { win.show(); win.focus(); });
+}
+
+async function resetAdmin() {
+  // działa tylko, gdy serwer jest na tym komputerze (endpoint przyjmuje wyłącznie 127.0.0.1)
+  const origin = serverOrigin();
+  if (!origin) { showConnect("Najpierw podaj adres serwera."); return; }
+  try {
+    const res = await session.defaultSession.fetch(origin + "/api/setup/reset-request", { method: "POST" });
+    const data = await res.json();
+    if (!res.ok || !data.reset_url) throw new Error(data.detail || "błąd");
+    win.show(); win.loadURL(data.reset_url);
+  } catch (e) {
+    dialog.showMessageBox(win, { type: "info", message: "Reset hasła jest możliwy tylko z komputera, na którym działa serwer Perfo Daily.", detail: String(e && e.message ? e.message : e) });
+  }
 }
 
 // ------------------------------------------------------------------ IPC (preload → main)

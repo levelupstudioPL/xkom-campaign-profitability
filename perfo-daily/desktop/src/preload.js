@@ -2,7 +2,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("perfoDesktop", {
-  version: "0.2.1",
+  version: "0.3.0",
   getConfig: () => ipcRenderer.invoke("perfo:get-config"),
   setServer: (url) => ipcRenderer.invoke("perfo:set-server", url),
   changeServer: () => ipcRenderer.invoke("perfo:change-server"),

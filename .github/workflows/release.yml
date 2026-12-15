@@ -1,4 +1,4 @@
-name: Perfo Daily — instalator Windows
+name: Perfo Daily — instalatory (Windows + macOS)
 # Buduje PerfoDaily-Setup-<wersja>.exe na windows-latest.
 # - ręcznie: Actions → "Perfo Daily — instalator Windows" → Run workflow → plik w artefaktach
 # - automatycznie z publikacją w Releases: git tag perfo-v0.1.0 && git push --tags
@@ -65,15 +65,63 @@ jobs:
           name: PerfoDaily-Setup-${{ steps.ver.outputs.version }}
           path: perfo-daily/release/PerfoDaily-Setup-*.exe
           if-no-files-found: error
-      - name: Release (tag albo ręczne uruchomienie z publish=true)
-        if: startsWith(github.ref, 'refs/tags/perfo-v') || github.event.inputs.publish == 'true'
-        uses: softprops/action-gh-release@v2
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: perfo-daily
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Wersja
+        id: ver
+        run: echo "version=$(node -p "require('./desktop/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Zależności
+        run: pip install -r backend/requirements-dev.txt pyinstaller pillow
+      - name: Build DMG
+        run: bash installer/build-mac.sh
+      - name: Artefakt
+        uses: actions/upload-artifact@v4
+        with:
+          name: PerfoDaily-${{ steps.ver.outputs.version }}-mac-${{ matrix.arch }}
+          path: perfo-daily/release/PerfoDaily-*-mac-*.dmg
+          if-no-files-found: error
+
+  release:
+    needs: [installer, macos]
+    if: always() && needs.installer.result == 'success' && (startsWith(github.ref, 'refs/tags/perfo-v') || github.event.inputs.publish == 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Wersja
+        id: ver
+        run: echo "version=$(ls artifacts/PerfoDaily-Setup-*.exe | sed -E 's/.*Setup-([0-9.]+)\.exe/\1/')" >> "$GITHUB_OUTPUT"
+      - uses: softprops/action-gh-release@v2
         with:
           tag_name: perfo-v${{ steps.ver.outputs.version }}
           target_commitish: ${{ github.sha }}
-          files: perfo-daily/release/PerfoDaily-Setup-*.exe
+          files: |
+            artifacts/PerfoDaily-Setup-*.exe
+            artifacts/PerfoDaily-*-mac-*.dmg
           name: Perfo Daily ${{ steps.ver.outputs.version }}
           body: |
-            Instalator Windows Perfo Daily. Pobierz `PerfoDaily-Setup-${{ steps.ver.outputs.version }}.exe`, uruchom, Dalej → Dalej.
-            Po instalacji otworzy się przeglądarka z kreatorem konta administratora.
-            Instalator nie jest podpisany certyfikatem — SmartScreen: „Więcej informacji” → „Uruchom mimo to”.
+            **Windows**: `PerfoDaily-Setup-${{ steps.ver.outputs.version }}.exe` → uruchom, Dalej → Dalej. Po instalacji otworzy się przeglądarka z kreatorem konta administratora. Instalator nie jest podpisany certyfikatem — SmartScreen: „Więcej informacji” → „Uruchom mimo to”.
+
+            **macOS**: `PerfoDaily-${{ steps.ver.outputs.version }}-mac-arm64.dmg` (Apple Silicon) lub `-mac-x64.dmg` (Intel) → przeciągnij obie aplikacje do Applications, uruchom „Perfo Daily Server” (prawy klik → Otwórz przy ostrzeżeniu Gatekeepera), potem „Perfo Daily”. Szczegóły w pliku „Czytaj mnie.txt” w obrazie.

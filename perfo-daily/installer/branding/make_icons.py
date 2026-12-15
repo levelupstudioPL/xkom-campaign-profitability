@@ -1,7 +1,8 @@
 """Generuje ikony i grafiki instalatora z logo firmy.
 
-Wejście:  installer/branding/logo.png  — logo (najlepiej kwadratowe PNG z przezroczystością, min. 512 px);
-          gdy pliku nie ma, powstaje neutralny znak Perfo Daily.
+Wejście:  installer/branding/logo.png       — pełne logo (wordmark) na ekrany instalatora;
+          installer/branding/logo-mark.png  — sam znak (kwadratowy) na ikony; gdy go nie ma, ikony robione są z logo.png;
+          gdy nie ma żadnego pliku, powstaje neutralny znak Perfo Daily.
 Wyjście:  installer/branding/out/icon.ico, icon.png (512), tray.png (32), wizard.bmp (164x314), wizard-small.bmp (55x58)
           + kopie do desktop/build/.  Uruchomienie: python installer/branding/make_icons.py [--bg "#e30613"]
 """
@@ -53,33 +54,38 @@ def tile(logo: Image.Image, size: int, bg: str, pad: float = 0.14, square_bg: bo
 
 
 def wizard_image(logo: Image.Image, bg: str, w: int, h: int, title: str | None) -> Image.Image:
-    im = Image.new("RGB", (w, h), _hex(bg)[:3])
+    rgb = _hex(bg)[:3]
+    im = Image.new("RGB", (w, h), rgb)
     lg = logo.copy().convert("RGBA")
-    lg.thumbnail((int(w * 0.7), int(w * 0.7)), Image.LANCZOS)
-    im.paste(lg, ((w - lg.width) // 2, int(h * 0.18)), lg)
+    lg.thumbnail((int(w * 0.8), int(w * 0.8)), Image.LANCZOS)
+    im.paste(lg, ((w - lg.width) // 2, int(h * 0.3) - lg.height // 2), lg)
     if title:
         d = ImageDraw.Draw(im)
         try:
             font = ImageFont.truetype("DejaVuSans-Bold.ttf", 18)
         except OSError:
             font = ImageFont.load_default()
+        dark = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) < 140
         tw = d.textlength(title, font=font)
-        d.text(((w - tw) / 2, h * 0.62), title, fill=(255, 255, 255), font=font)
+        d.text(((w - tw) / 2, h * 0.58), title, fill=(255, 255, 255) if dark else (26, 29, 35), font=font)
     return im
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--logo", default=str(HERE / "logo.png"))
-    ap.add_argument("--bg", default="#1a1d23", help="kolor tła kafelka i obrazów instalatora (hex)")
+    ap.add_argument("--mark", default=str(HERE / "logo-mark.png"), help="sam znak na ikony (opcjonalnie)")
+    ap.add_argument("--bg", default="#ffffff", help="kolor tła kafelka i obrazów instalatora (hex)")
     ap.add_argument("--no-tile", action="store_true", help="użyj logo bez kafelka w tle (gdy logo samo jest kwadratowe)")
     args = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     logo_path = Path(args.logo)
     if logo_path.exists():
         logo = Image.open(logo_path).convert("RGBA")
-        print(f"Logo: {logo_path} ({logo.width}x{logo.height})")
-        icon = lambda s: tile(logo, s, args.bg, square_bg=not args.no_tile)  # noqa: E731
+        mark_path = Path(args.mark)
+        mark = Image.open(mark_path).convert("RGBA") if mark_path.exists() else logo
+        print(f"Logo: {logo_path} ({logo.width}x{logo.height}); znak na ikony: {mark_path if mark_path.exists() else logo_path}")
+        icon = lambda s: tile(mark, s, args.bg, pad=0.12, square_bg=not args.no_tile)  # noqa: E731
     else:
         print("Brak installer/branding/logo.png — używam neutralnego znaku Perfo Daily")
         logo = fallback_logo(512, "#2563eb")

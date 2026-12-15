@@ -99,9 +99,10 @@ begin
 end;
 
 function InitializeSetup(): Boolean;
+var
+  Code: Integer;
 begin
-  Result := True;
   // zatrzymaj działający serwer przed nadpisaniem plików (aktualizacja)
-  Exec('taskkill.exe', '/F /IM {#ServerExe}', '', SW_HIDE, ewWaitUntilTerminated, Result);
+  Exec('taskkill.exe', '/F /IM {#ServerExe}', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Result := True;
 end;

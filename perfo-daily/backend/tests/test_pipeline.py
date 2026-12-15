@@ -4,7 +4,7 @@ from app.models import Account, AdsCampaignDaily, Card, Ga4CampaignDaily
 from app.pipeline.csv_import import import_csv, map_columns, parse_number
 from app.pipeline.synthetic import generate
 from app.rules.engine import load_catalog, run_account, verify_due
-from conftest import login
+from conftest import ORIGIN, login
 
 from app.db import SessionLocal
 
@@ -147,3 +147,16 @@ def test_google_settings_and_auth_flow(client):
     assert r.status_code == 200 and "accounts.google.com" in r.json()["auth_url"] and "/api/google/callback" in r.json()["redirect_uri"]
     r = client.get("/api/google/callback?state=zly&code=x")
     assert r.status_code == 400
+
+
+def test_local_password_reset(client):
+    from app.routers.setup import create_reset_token
+    token = create_reset_token()
+    assert client.get("/api/setup/reset/zly-token").status_code == 404
+    r = client.get(f"/api/setup/reset/{token}")
+    assert r.status_code == 200 and any(u["email"] == "spec@test.pl" for u in r.json()["users"])
+    r = client.post("/api/setup/reset", json={"token": token, "email": "spec@test.pl", "new_password": "NoweHaslo12345"}, headers=ORIGIN)
+    assert r.status_code == 200 and r.json()["role"] == "admin"
+    assert client.get(f"/api/setup/reset/{token}").status_code == 404  # jednorazowy
+    client.cookies.clear()
+    assert client.post("/api/auth/login", json={"email": "spec@test.pl", "password": "NoweHaslo12345"}, headers=ORIGIN).status_code == 200

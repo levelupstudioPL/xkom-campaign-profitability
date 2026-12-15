@@ -5,6 +5,7 @@ import pytest
 
 _tmp = tempfile.mkdtemp()
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/test.db"
+os.environ["PERFO_DATA_DIR"] = _tmp
 os.environ["SECRET_KEY"] = "test-secret-key-for-pytest-only"
 os.environ["ENV"] = "dev"
 

@@ -20,6 +20,7 @@ def main() -> None:
     p.add_argument("--host", default=os.environ.get("PERFO_HOST", "127.0.0.1"))
     p.add_argument("--no-browser", action="store_true")
     p.add_argument("--run-daily", action="store_true", help="synchronizacja API + przeliczenie + weryfikacja i wyjście (Harmonogram zadań)")
+    p.add_argument("--reset-admin", action="store_true", help="otwiera w przeglądarce stronę ustawienia nowego hasła administratora")
     args = p.parse_args()
     os.environ.setdefault("PORT", str(args.port))
 
@@ -35,6 +36,18 @@ def main() -> None:
         return
 
     url = f"http://{args.host}:{args.port}/"
+    if args.reset_admin:
+        from app.routers.setup import create_reset_token
+        url = url + "?reset=" + create_reset_token()
+        if _port_in_use(args.host, args.port):
+            webbrowser.open(url)
+            return
+        threading.Timer(1.5, lambda: webbrowser.open(url)).start()
+        import uvicorn
+
+        from app.main import app
+        uvicorn.run(app, host=args.host, port=args.port, log_config=None, access_log=False)
+        return
     if _port_in_use(args.host, args.port):
         # serwer już działa (np. drugi klik w skrót) — tylko otwórz przeglądarkę
         if not args.no_browser:

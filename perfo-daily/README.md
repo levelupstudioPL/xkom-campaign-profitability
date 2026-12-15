@@ -35,6 +35,9 @@ perfo-daily/
    i przelicza listę (Harmonogram zadań: `PerfoDaily-Server`, `PerfoDaily-Daily`).
 5. Aplikacja desktopowa (ikona w zasobniku) loguje się do serwera tym samym kontem.
 
+Zapomniane hasło: menu Start → **Resetuj hasło administratora Perfo Daily** → otwiera się strona (tylko z komputera
+serwera, link ważny 30 min), na której wybierasz konto i ustawiasz nowe hasło.
+
 Dane, baza i logi: `%LOCALAPPDATA%\PerfoDaily` (skrót „Dane i logi Perfo Daily” w menu Start). Odinstalowanie przez
 *Aplikacje → Perfo Daily* usuwa program i zadania z harmonogramu; dane zostają.
 

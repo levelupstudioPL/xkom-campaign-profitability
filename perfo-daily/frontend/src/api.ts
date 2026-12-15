@@ -93,6 +93,8 @@ export const api = {
   googleSettings: (body: Record<string, string>) => call<any>("PATCH", "/api/google/settings", body),
   googleAuth: () => call<{ auth_url: string; redirect_uri: string }>("POST", "/api/google/auth"),
   googleDisconnect: () => call<any>("POST", "/api/google/disconnect"),
+  resetInfo: (token: string) => call<{ users: { email: string; name: string; role: string }[] }>("GET", `/api/setup/reset/${encodeURIComponent(token)}`),
+  resetPassword: (body: { token: string; email: string; new_password: string }) => call<User>("POST", "/api/setup/reset", body),
   setupStatus: () => call<{ needs_setup: boolean; installed: boolean; data_dir: string; version: string }>("GET", "/api/setup/status"),
   setupAdmin: (body: { email: string; name: string; password: string; demo_data: boolean }) => call<User>("POST", "/api/setup/admin", body),
   status: (days = 7) => call<any>("GET", `/api/status?days=${days}`),

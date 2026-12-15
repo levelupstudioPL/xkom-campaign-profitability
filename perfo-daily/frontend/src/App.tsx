@@ -7,6 +7,7 @@ import Rules from "./views/Rules";
 import Data from "./views/Data";
 import Status from "./views/Status";
 import Setup from "./views/Setup";
+import Reset from "./views/Reset";
 import ChangePassword from "./views/ChangePassword";
 
 type View = "today" | "status" | "history" | "rules" | "data";
@@ -49,6 +50,8 @@ export default function App() {
     setCsrf(null); setUser(null);
   };
 
+  const resetToken = new URLSearchParams(window.location.search).get("reset");
+  if (resetToken) return <Reset token={resetToken} onDone={(u) => { onLogin(u); }} />;
   if (user === undefined) return <div className="empty">Ładowanie…</div>;
   if (user === null && setup?.needs_setup) return <Setup installed={setup.installed} onDone={(u) => { setSetup(null); onLogin(u); }} />;
   if (user === null) return <Login onLogin={onLogin} />;

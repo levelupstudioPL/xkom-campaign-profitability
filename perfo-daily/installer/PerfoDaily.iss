@@ -64,6 +64,7 @@ Name: "{group}\Perfo Daily"; Filename: "{app}\app\{#DesktopExe}"; Components: ap
 Name: "{group}\Perfo Daily (przeglądarka)"; Filename: "http://127.0.0.1:{#ServerPort}/"; Components: server
 Name: "{group}\Serwer Perfo Daily — uruchom"; Filename: "{app}\server\{#ServerExe}"; Components: server
 Name: "{group}\Serwer Perfo Daily — przelicz listę teraz"; Filename: "{app}\server\{#ServerExe}"; Parameters: "--run-daily"; Components: server
+Name: "{group}\Resetuj hasło administratora Perfo Daily"; Filename: "{app}\server\{#ServerExe}"; Parameters: "--reset-admin"; Components: server
 Name: "{group}\Dane i logi Perfo Daily"; Filename: "{localappdata}\PerfoDaily"; Components: server
 Name: "{autodesktop}\Perfo Daily"; Filename: "{app}\app\{#DesktopExe}"; Tasks: desktopicon
 

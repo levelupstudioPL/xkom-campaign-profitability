@@ -208,6 +208,21 @@ krytyczne), wartość otwartych i zrobionych kart, aktywność zespołu w wybran
 wartość), wyniki weryfikacji z 30 dni (poprawa / bez zmian / brak danych, odzyskane zł/dzień), ostatnie importy per
 źródło i reguły flagowane do przeglądu (> 40% odrzuceń). Odświeża się co 2 minuty.
 
+## Aktualizacje
+
+Pliki wydań trafiają do publicznego repo **levelupstudioPL/performance-app-public** (tylko instalatory, bez kodu) — link
+do pobrania dla zespołu: https://github.com/levelupstudioPL/performance-app-public/releases/latest.
+
+- **Interfejs i reguły** żyją na serwerze: aplikacja desktopowa ładuje je z serwera, więc specjaliści widzą zmiany od razu
+  po aktualizacji serwera.
+- **Serwer** sprawdza wydania co 6 h; admin widzi baner „Dostępna nowa wersja” → na Windows *Aktualizuj serwer teraz*
+  pobiera instalator i uruchamia go cicho (`/VERYSILENT`), serwer startuje ponownie sam; na macOS pobiera DMG i otwiera
+  (podmiana ręczna — Gatekeeper nie pozwala cicho podmieniać aplikacji bez podpisu Apple).
+- **Aplikacja desktopowa**: `electron-updater` sprawdza wydania co 4 h; na Windows pobiera w tle i instaluje przy zamknięciu
+  (lub z menu w zasobniku „Zainstaluj aktualizację”); na macOS bez certyfikatu Developer ID tylko powiadamia z linkiem.
+- Publikacja: workflow z `publish=true` (lub tag `perfo-v*`) tworzy wydanie w repo publicznym przez sekret `RELEASES_TOKEN`
+  (fine-grained PAT z *Contents: Read and write* tylko do `performance-app-public`).
+
 ## Warstwa Claude na kartach
 
 Admin wpisuje klucz API Anthropic w *Dane → Połączenie z Google → Ustawienia Claude* (klucz z console.anthropic.com,

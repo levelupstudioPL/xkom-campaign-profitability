@@ -182,3 +182,10 @@ def test_llm_context_has_no_pii():
     ctx = llm.card_context(card)
     assert "jan.kowalski@firma.pl" not in ctx["obiekt"] and "500 600 700" not in ctx["obiekt"]
     assert ctx["elementy"] == ["laptop [email]"]
+
+
+def test_update_check_handles_offline(client):
+    login(client)
+    r = client.get("/api/update/check")
+    assert r.status_code == 200 and r.json()["current"]
+    assert "available" in r.json()

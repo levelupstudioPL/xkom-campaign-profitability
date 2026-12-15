@@ -6,6 +6,7 @@
 // licznik otwartych kart, autostart i pamiętanie adresu serwera.
 "use strict";
 const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, shell, nativeImage, session, dialog } = require("electron");
+const { autoUpdater } = require("electron-updater");
 const path = require("node:path");
 const fs = require("node:fs");
 
@@ -14,6 +15,8 @@ let win = null;
 let tray = null;
 let config = { serverUrl: "", minimizeToTray: true, openAtLogin: false };
 let quitting = false;
+let updateState = { status: "idle", version: null, url: null };   // idle | available | downloaded | error
+const RELEASES_URL = "https://github.com/levelupstudioPL/performance-app-public/releases/latest";
 
 // ------------------------------------------------------------------ konfiguracja
 function loadConfig() {
@@ -93,11 +96,24 @@ function createTray() {
   const img = fs.existsSync(iconPath) ? nativeImage.createFromPath(iconPath) : nativeImage.createEmpty();
   tray = new Tray(img.isEmpty() ? img : img.resize({ width: 16, height: 16 }));
   tray.setToolTip("Perfo Daily");
+  createTrayMenu();
+  tray.on("double-click", () => { win.show(); win.focus(); });
+}
+
+function createTrayMenu() {
+  const updateItems = updateState.status === "downloaded"
+    ? [{ label: `Zainstaluj aktualizację ${updateState.version}`, click: () => { quitting = true; autoUpdater.quitAndInstall(); } }]
+    : updateState.status === "available" && process.platform !== "win32"
+      ? [{ label: `Pobierz wersję ${updateState.version}…`, click: () => shell.openExternal(RELEASES_URL) }]
+      : [];
   tray.setContextMenu(Menu.buildFromTemplate([
+    ...updateItems,
     { label: "Pokaż Perfo Daily", click: () => { win.show(); win.focus(); } },
     { label: "Odśwież", click: () => win.webContents.reload() },
     { label: "Zmień serwer…", click: () => { win.show(); showConnect(); } },
     { label: "Resetuj hasło administratora…", click: resetAdmin },
+    { type: "separator" },
+    { label: `Wersja ${app.getVersion()} — sprawdź aktualizacje`, click: () => checkUpdates(true) },
     { type: "separator" },
     { label: "Uruchamiaj przy starcie systemu", type: "checkbox", checked: config.openAtLogin,
       click: (item) => { config.openAtLogin = item.checked; saveConfig(); app.setLoginItemSettings({ openAtLogin: item.checked }); } },
@@ -106,7 +122,6 @@ function createTray() {
     { type: "separator" },
     { label: "Zakończ", click: () => { quitting = true; app.quit(); } },
   ]));
-  tray.on("double-click", () => { win.show(); win.focus(); });
 }
 
 async function resetAdmin() {
@@ -123,8 +138,46 @@ async function resetAdmin() {
   }
 }
 
+// ------------------------------------------------------------------ aktualizacje aplikacji
+// Windows: electron-updater pobiera w tle i instaluje przy zamknięciu / z menu. macOS bez podpisu Apple
+// nie może instalować aktualizacji automatycznie — pokazujemy powiadomienie z linkiem do pobrania.
+function setupUpdates() {
+  if (!app.isPackaged) return;
+  autoUpdater.autoDownload = process.platform === "win32";
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.logger = null;
+  autoUpdater.on("update-available", (info) => {
+    updateState = { status: "available", version: info.version, url: RELEASES_URL };
+    if (process.platform !== "win32") {
+      notify("Nowa wersja Perfo Daily " + info.version, "Kliknij, aby pobrać ze strony wydań.", () => shell.openExternal(RELEASES_URL));
+    }
+    refreshTrayMenu();
+  });
+  autoUpdater.on("update-downloaded", (info) => {
+    updateState = { status: "downloaded", version: info.version, url: RELEASES_URL };
+    notify("Aktualizacja Perfo Daily " + info.version + " gotowa", "Zainstaluje się przy zamknięciu aplikacji. Kliknij, aby zainstalować teraz.", () => { quitting = true; autoUpdater.quitAndInstall(); });
+    refreshTrayMenu();
+  });
+  autoUpdater.on("error", (err) => { updateState = { status: "error", version: null, url: RELEASES_URL }; console.error("updater:", err && err.message); });
+  checkUpdates(false);
+  setInterval(() => checkUpdates(false), 4 * 60 * 60 * 1000);
+}
+function checkUpdates(manual) {
+  if (!app.isPackaged) { if (manual) dialog.showMessageBox({ message: "Sprawdzanie aktualizacji działa tylko w zainstalowanej wersji." }); return; }
+  autoUpdater.checkForUpdates().then((r) => {
+    if (manual && r && r.updateInfo && r.updateInfo.version === app.getVersion()) dialog.showMessageBox({ message: `Masz najnowszą wersję (${app.getVersion()}).` });
+  }).catch((e) => { if (manual) dialog.showMessageBox({ type: "warning", message: "Nie udało się sprawdzić aktualizacji.", detail: String(e && e.message ? e.message : e) }); });
+}
+function notify(title, body, onClick) {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title, body });
+  if (onClick) n.on("click", onClick);
+  n.show();
+}
+function refreshTrayMenu() { if (tray) createTrayMenu(); }
+
 // ------------------------------------------------------------------ IPC (preload → main)
-ipcMain.handle("perfo:get-config", () => ({ serverUrl: config.serverUrl, version: app.getVersion() }));
+ipcMain.handle("perfo:get-config", () => ({ serverUrl: config.serverUrl, version: app.getVersion(), update: updateState }));
 ipcMain.handle("perfo:set-server", async (_e, url) => {
   if (typeof url !== "string" || !isAllowedServer(url)) return { ok: false, error: "Dozwolone są adresy https:// lub http:// w sieci lokalnej / VPN." };
   const base = url.replace(/\/+$/, "");
@@ -186,6 +239,7 @@ if (!gotLock) {
     createWindow();
     createTray();
     app.setLoginItemSettings({ openAtLogin: !!config.openAtLogin });
+    setupUpdates();
   });
   app.on("before-quit", () => { quitting = true; });
   app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });

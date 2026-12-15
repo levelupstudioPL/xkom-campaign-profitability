@@ -12,6 +12,7 @@
 #define AppPublisher "Level Up Michał Dziwniel"
 #define ServerExe "PerfoDailyServer.exe"
 #define DesktopExe "Perfo Daily.exe"
+#define AppInstaller "PerfoDailyApp-" + AppVersion + "-win-x64.exe"
 #define ServerPort "8000"
 
 [Setup]
@@ -21,7 +22,7 @@ AppVersion={#AppVersion}
 AppPublisher={#AppPublisher}
 DefaultDirName={autopf}\Perfo Daily
 DefaultGroupName=Perfo Daily
-UninstallDisplayIcon={app}\app\{#DesktopExe}
+UninstallDisplayIcon={app}\server\{#ServerExe}
 OutputDir=..\release
 OutputBaseFilename=PerfoDaily-Setup-{#AppVersion}
 SetupIconFile=branding\out\icon.ico
@@ -53,49 +54,60 @@ Name: "app"; Description: "Aplikacja Perfo Daily (ikona w zasobniku, powiadomien
 [Tasks]
 Name: "autostart"; Description: "Uruchamiaj serwer przy logowaniu do Windows"; Components: server
 Name: "daily"; Description: "Codziennie o 07:00 pobieraj dane i przeliczaj listę (Harmonogram zadań)"; Components: server
-Name: "desktopicon"; Description: "Skrót na pulpicie"; Components: app
 
 [Files]
 Source: "..\dist\PerfoDailyServer\*"; DestDir: "{app}\server"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: server
-Source: "..\desktop\release\win-unpacked\*"; DestDir: "{app}\app"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: app
+; aplikacja desktopowa: instalator NSIS z electron-buildera (per użytkownik, %LOCALAPPDATA%\Programs\Perfo Daily) — tę samą
+; lokalizację aktualizuje potem electron-updater
+Source: "..\desktop\release\{#AppInstaller}"; DestDir: "{tmp}"; Flags: deleteafterinstall; Components: app
 
 [Icons]
-Name: "{group}\Perfo Daily"; Filename: "{app}\app\{#DesktopExe}"; Components: app
 Name: "{group}\Perfo Daily (przeglądarka)"; Filename: "http://127.0.0.1:{#ServerPort}/"; Components: server
 Name: "{group}\Serwer Perfo Daily — uruchom"; Filename: "{app}\server\{#ServerExe}"; Components: server
 Name: "{group}\Serwer Perfo Daily — przelicz listę teraz"; Filename: "{app}\server\{#ServerExe}"; Parameters: "--run-daily"; Components: server
 Name: "{group}\Resetuj hasło administratora Perfo Daily"; Filename: "{app}\server\{#ServerExe}"; Parameters: "--reset-admin"; Components: server
 Name: "{group}\Dane i logi Perfo Daily"; Filename: "{localappdata}\PerfoDaily"; Components: server
-Name: "{autodesktop}\Perfo Daily"; Filename: "{app}\app\{#DesktopExe}"; Tasks: desktopicon
+; skróty aplikacji tworzy jej własny instalator (pulpit + menu Start)
 
 [Run]
+; instalacja aplikacji desktopowej (cicho) — przed zadaniami, żeby skróty były gotowe
+Filename: "{tmp}\{#AppInstaller}"; Parameters: "/S"; Flags: waituntilterminated; StatusMsg: "Instalowanie aplikacji Perfo Daily…"; Components: app
 ; zadania w Harmonogramie (bez uprawnień admina — dla bieżącego użytkownika)
 Filename: "schtasks.exe"; Parameters: "/Create /F /SC ONLOGON /TN ""PerfoDaily-Server"" /TR ""\""{app}\server\{#ServerExe}\"" --no-browser"""; Flags: runhidden; Tasks: autostart
 Filename: "schtasks.exe"; Parameters: "/Create /F /SC DAILY /ST 07:00 /TN ""PerfoDaily-Daily"" /TR ""\""{app}\server\{#ServerExe}\"" --run-daily"""; Flags: runhidden; Tasks: daily
 ; start serwera i otwarcie przeglądarki po instalacji (pierwsze uruchomienie = kreator konta admina)
 Filename: "{app}\server\{#ServerExe}"; Flags: nowait postinstall skipifsilent; Description: "Uruchom serwer i otwórz Perfo Daily w przeglądarce"; Components: server
-Filename: "{app}\app\{#DesktopExe}"; Flags: nowait postinstall skipifsilent unchecked; Description: "Uruchom aplikację Perfo Daily"; Components: app
+Filename: "{localappdata}\Programs\Perfo Daily\{#DesktopExe}"; Flags: nowait postinstall skipifsilent unchecked; Description: "Uruchom aplikację Perfo Daily"; Components: app
+; aktualizacja cicha (uruchomiona przez serwer z parametrem /UPDATE): serwer startuje ponownie bez przeglądarki
+Filename: "{app}\server\{#ServerExe}"; Parameters: "--no-browser"; Flags: nowait; Components: server; Check: WizardSilent
 
 [UninstallRun]
 Filename: "schtasks.exe"; Parameters: "/Delete /F /TN ""PerfoDaily-Server"""; Flags: runhidden; RunOnceId: "delTaskServer"
 Filename: "schtasks.exe"; Parameters: "/Delete /F /TN ""PerfoDaily-Daily"""; Flags: runhidden; RunOnceId: "delTaskDaily"
 Filename: "taskkill.exe"; Parameters: "/F /IM {#ServerExe}"; Flags: runhidden; RunOnceId: "killServer"
 Filename: "taskkill.exe"; Parameters: "/F /IM ""{#DesktopExe}"""; Flags: runhidden; RunOnceId: "killApp"
+Filename: "{localappdata}\Programs\Perfo Daily\Uninstall Perfo Daily.exe"; Parameters: "/S"; Flags: runhidden skipifdoesntexist; RunOnceId: "uninstApp"
 
 [Code]
 // Gdy instalowany jest serwer + aplikacja na tym samym komputerze, aplikacja dostaje adres serwera
 // (default-config.json obok exe) — użytkownik nie musi nic wpisywać.
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  Cfg: String;
+  Cfg, Dir: String;
 begin
+  // konfiguracja aplikacji w jej katalogu danych (%APPDATA%\Perfo Daily) — tylko gdy jeszcze jej nie ma
   if (CurStep = ssPostInstall) and WizardIsComponentSelected('app') then
   begin
-    if WizardIsComponentSelected('server') then
-      Cfg := '{"serverUrl": "http://127.0.0.1:{#ServerPort}", "minimizeToTray": true, "openAtLogin": true}'
-    else
-      Cfg := '{"serverUrl": "", "minimizeToTray": true, "openAtLogin": true}';
-    SaveStringToFile(ExpandConstant('{app}\app\default-config.json'), Cfg, False);
+    Dir := ExpandConstant('{userappdata}\Perfo Daily');
+    if not FileExists(Dir + '\config.json') then
+    begin
+      ForceDirectories(Dir);
+      if WizardIsComponentSelected('server') then
+        Cfg := '{"serverUrl": "http://127.0.0.1:{#ServerPort}", "minimizeToTray": true, "openAtLogin": true}'
+      else
+        Cfg := '{"serverUrl": "", "minimizeToTray": true, "openAtLogin": true}';
+      SaveStringToFile(Dir + '\config.json', Cfg, False);
+    end;
   end;
 end;
 

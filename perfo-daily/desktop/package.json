@@ -1,7 +1,7 @@
 {
   "name": "perfo-daily-desktop",
   "productName": "Perfo Daily",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Codzienna shortlista poprawek kampanii Google Ads (x-kom / Neonet) — klient desktopowy",
   "author": "Level Up Michał Dziwniel",
   "license": "UNLICENSED",
@@ -19,21 +19,62 @@
   "build": {
     "appId": "pl.levelupstudio.perfodaily",
     "productName": "Perfo Daily",
-    "artifactName": "PerfoDaily-Setup-${version}.${ext}",
-    "directories": { "output": "release", "buildResources": "build" },
-    "files": ["src/**/*", "package.json"],
-    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.ico" },
+    "artifactName": "PerfoDailyApp-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
     "nsis": {
-      "oneClick": false,
+      "oneClick": true,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
+      "allowToChangeInstallationDirectory": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Perfo Daily",
-      "runAfterFinish": true,
-      "language": "1045"
+      "runAfterFinish": false,
+      "language": "1045",
+      "deleteAppDataOnUninstall": false
     },
-    "mac": { "target": ["dir"], "category": "public.app-category.business", "icon": "build/icon.icns", "identity": null },
-    "linux": { "target": ["AppImage"], "category": "Office" }
+    "mac": {
+      "target": [
+        "zip",
+        "dir"
+      ],
+      "category": "public.app-category.business",
+      "icon": "build/icon.icns",
+      "identity": null
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Office"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "levelupstudioPL",
+        "repo": "performance-app-public",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

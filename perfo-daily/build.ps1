@@ -25,8 +25,8 @@ if (-not (Test-Path "dist\PerfoDailyServer\PerfoDailyServer.exe")) { throw "PyIn
 
 if (-not $SkipDesktop) {
   Write-Host "== 4/5 Aplikacja desktopowa (Electron, win-unpacked)"
-  Push-Location desktop; npm ci; npx electron-builder --win --dir; Pop-Location
-  if (-not (Test-Path "desktop\release\win-unpacked\Perfo Daily.exe")) { throw "electron-builder nie wyprodukował aplikacji" }
+  Push-Location desktop; npm ci; npx electron-builder --win; Pop-Location
+  if (-not (Test-Path "desktop\release\PerfoDailyApp-$Version-win-x64.exe")) { throw "electron-builder nie wyprodukował instalatora NSIS" }
 } else {
   New-Item -ItemType Directory -Force desktop\release\win-unpacked | Out-Null
 }

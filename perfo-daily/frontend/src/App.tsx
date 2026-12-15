@@ -8,6 +8,7 @@ import Data from "./views/Data";
 import Status from "./views/Status";
 import Setup from "./views/Setup";
 import Reset from "./views/Reset";
+import UpdateBanner from "./views/UpdateBanner";
 import ChangePassword from "./views/ChangePassword";
 
 type View = "today" | "status" | "history" | "rules" | "data";
@@ -82,6 +83,7 @@ export default function App() {
         <button className="ghost" onClick={onLogout}>Wyloguj</button>
       </header>
       <main className="main">
+        <UpdateBanner user={user} />
         {!account && <div className="empty">Brak dostępu do żadnego konta — poproś administratora.</div>}
         {account && view === "today" && <Today account={account} acc={acc} user={user} canManage={canManage} claude={claude} />}
         {view === "status" && <Status />}

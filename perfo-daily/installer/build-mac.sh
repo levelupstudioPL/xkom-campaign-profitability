@@ -24,6 +24,10 @@ printf '{"serverUrl": "http://127.0.0.1:8000", "minimizeToTray": true, "openAtLo
 codesign --force --deep --sign - "dist/Perfo Daily Server.app"
 codesign --force --deep --sign - "$APP_DIR"
 
+# artefakty electron-updater (zip + latest-mac.yml) obok DMG
+mkdir -p release
+cp desktop/release/*.zip desktop/release/latest-mac*.yml release/ 2>/dev/null || true
+
 echo "== 5/5 DMG"
 STAGE="$(mktemp -d)"; mkdir -p release
 cp -R "dist/Perfo Daily Server.app" "$STAGE/"

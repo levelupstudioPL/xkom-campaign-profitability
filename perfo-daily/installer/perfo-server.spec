@@ -36,7 +36,7 @@ a = Analysis(
         "uvicorn.lifespan", "uvicorn.lifespan.on", "email_validator", "bcrypt", "multipart", "python_multipart",
         "sqlalchemy.dialects.sqlite", "pandas", "yaml",
         "app.routers.auth", "app.routers.cards", "app.routers.imports", "app.routers.rules", "app.routers.status",
-        "app.routers.setup", "app.routers.google", "app.pipeline.synthetic", "app.pipeline.api_sync",
+        "app.routers.setup", "app.routers.google", "app.routers.update", "app.pipeline.synthetic", "app.pipeline.api_sync",
         "app.connectors.google_ads", "app.connectors.ga4", "app.connectors.google_auth", "requests", "app.llm",
     ] + google_hidden,
     hookspath=[],

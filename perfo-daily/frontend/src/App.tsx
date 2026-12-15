@@ -5,9 +5,10 @@ import Today from "./views/Today";
 import History from "./views/History";
 import Rules from "./views/Rules";
 import Data from "./views/Data";
+import Status from "./views/Status";
 import ChangePassword from "./views/ChangePassword";
 
-type View = "today" | "history" | "rules" | "data";
+type View = "today" | "status" | "history" | "rules" | "data";
 
 declare global {
   interface Window {
@@ -59,6 +60,7 @@ export default function App() {
         </select>
         <nav>
           <button className={view === "today" ? "active" : ""} onClick={() => setView("today")}>Dziś</button>
+          <button className={view === "status" ? "active" : ""} onClick={() => setView("status")}>Status</button>
           <button className={view === "history" ? "active" : ""} onClick={() => setView("history")}>Historia</button>
           <button className={view === "rules" ? "active" : ""} onClick={() => setView("rules")}>Reguły</button>
           <button className={view === "data" ? "active" : ""} onClick={() => setView("data")}>Dane</button>
@@ -71,6 +73,7 @@ export default function App() {
       <main className="main">
         {!account && <div className="empty">Brak dostępu do żadnego konta — poproś administratora.</div>}
         {account && view === "today" && <Today account={account} acc={acc} user={user} canManage={canManage} />}
+        {view === "status" && <Status />}
         {account && view === "history" && <History account={account} user={user} />}
         {account && view === "rules" && <Rules account={account} canManage={canManage} />}
         {account && view === "data" && <Data account={account} acc={acc} user={user} canManage={canManage} onChanged={loadAccounts} />}

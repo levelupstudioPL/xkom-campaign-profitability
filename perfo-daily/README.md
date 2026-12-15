@@ -15,7 +15,7 @@ perfo-daily/
 │   ├── app/rules/accounts.yaml   konfiguracja kont: cele ROAS/CPA, marże per kategoria, brand, promocje
 │   ├── app/pipeline/             import CSV (nagłówki PL/EN), metryki M-01..M-14, dane demo
 │   └── tests/                    pytest (auth, CSRF, import, silnik, statusy, weryfikacja)
-├── frontend/    React + Vite — widoki Dziś / Historia / Reguły / Dane (build serwowany przez backend)
+├── frontend/    React + Vite — widoki Dziś / Status / Historia / Reguły / Dane (build serwowany przez backend)
 ├── desktop/     Electron — instalowany klient: ikona w zasobniku, powiadomienia, licznik kart
 └── run_daily.ps1  codzienne przeliczenie (Harmonogram zadań Windows)
 ```
@@ -93,6 +93,14 @@ i opisem, czego brakuje — włączymy je w F1 razem z konektorami API z aplikac
    odzyskaną wartość widoczną w **Historii**.
 
 Dry run bez zapisu: `python -m app.cli run --dry-run` (lub przycisk w zakładce Dane).
+
+## Widok Status (dla leada)
+
+`/api/status` i zakładka **Status**: dla każdego konta świeżość danych Ads i GA4 (zielony ≤ 2 dni, żółty ≤ 4, czerwony
+dalej), wynik ostatniego przeliczenia, postęp obsługi listy dnia (zrobione / odłożone / odrzucone / otwarte, w tym
+krytyczne), wartość otwartych i zrobionych kart, aktywność zespołu w wybranym okresie (kto ile obsłużył i jaką
+wartość), wyniki weryfikacji z 30 dni (poprawa / bez zmian / brak danych, odzyskane zł/dzień), ostatnie importy per
+źródło i reguły flagowane do przeglądu (> 40% odrzuceń). Odświeża się co 2 minuty.
 
 ## Bezpieczeństwo (F0)
 

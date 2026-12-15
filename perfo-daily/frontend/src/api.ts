@@ -86,6 +86,7 @@ export const api = {
     return call<any>("POST", "/api/imports/csv", undefined, fd);
   },
   seedDemo: () => call<any>("POST", "/api/imports/demo"),
+  status: (days = 7) => call<any>("GET", `/api/status?days=${days}`),
   accountConfig: (key: string) => call<any>("GET", `/api/rules/account/${encodeURIComponent(key)}`),
   updateAccount: (key: string, body: Record<string, unknown>) => call<any>("PATCH", `/api/rules/account/${encodeURIComponent(key)}`, body),
   users: () => call<User[]>("GET", "/api/auth/users"),

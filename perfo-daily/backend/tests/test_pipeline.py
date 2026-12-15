@@ -121,3 +121,12 @@ def test_status_flow_and_verification(client):
         assert c.verify_result and c.verify_result["status"] in ("improved", "no_change", "no_data")
     r = client.get("/api/history?account=xkom")
     assert r.status_code == 200 and r.json()["counts"]["done"] >= 1
+
+
+def test_status_endpoint(client):
+    login(client)
+    r = client.get("/api/status?days=7")
+    assert r.status_code == 200
+    accs = r.json()["accounts"]
+    assert accs and {"account", "level", "data", "run", "list", "team", "verification"} <= set(accs[0])
+    assert accs[0]["level"] in ("ok", "warn", "bad")

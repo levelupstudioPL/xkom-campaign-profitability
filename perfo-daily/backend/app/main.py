@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import settings
 from .db import SessionLocal, init_db
-from .routers import auth, cards, imports, rules
+from .routers import auth, cards, imports, rules, status
 from .security import SecurityHeadersMiddleware, purge_expired_sessions
 
 logging.basicConfig(level=logging.DEBUG if settings.debug else logging.INFO,
@@ -47,6 +47,7 @@ app.include_router(auth.router)
 app.include_router(cards.router)
 app.include_router(rules.router)
 app.include_router(imports.router)
+app.include_router(status.router)
 
 
 @app.exception_handler(Exception)

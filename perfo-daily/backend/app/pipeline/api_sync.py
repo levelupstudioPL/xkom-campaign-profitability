@@ -25,7 +25,7 @@ def check_connections(acc: Account) -> list[str]:
         except Exception as e:
             out.append(f"Google Ads BŁĄD: {e}")
     else:
-        out.append("Google Ads: brak konfiguracji (developer token / OAuth w .env) lub Customer ID konta")
+        out.append("Google Ads: brak developer tokenu (Ustawienia Google) lub połączonego konta Google, albo brak Customer ID konta")
     if settings.ga4_configured and acc.ga4_property:
         try:
             from ..connectors import ga4
@@ -33,7 +33,7 @@ def check_connections(acc: Account) -> list[str]:
         except Exception as e:
             out.append(f"GA4 BŁĄD: {e}")
     else:
-        out.append("GA4: brak konfiguracji (GOOGLE_APPLICATION_CREDENTIALS w .env) lub ID usługi GA4 konta")
+        out.append("GA4: połącz konto Google (Ustawienia Google) i wpisz GA4 property ID w konfiguracji konta")
     return out
 
 
@@ -48,7 +48,7 @@ def sync_account(db: Session, acc: Account, days: int | None = None, sources: tu
 
     if wanted & set(ADS_SOURCES):
         if not (settings.ads_configured and acc.customer_id):
-            results.append({"source": "ads_*", "error": "Google Ads nieskonfigurowany (patrz check)"})
+            results.append({"source": "ads_*", "error": "Google Ads nieskonfigurowany (developer token / konto Google / Customer ID)"})
         else:
             from ..connectors import google_ads
             cli = google_ads.client()
@@ -68,7 +68,7 @@ def sync_account(db: Session, acc: Account, days: int | None = None, sources: tu
 
     if wanted & set(GA4_SOURCES):
         if not (settings.ga4_configured and acc.ga4_property):
-            results.append({"source": "ga4_*", "error": "GA4 nieskonfigurowany (patrz check)"})
+            results.append({"source": "ga4_*", "error": "GA4 nieskonfigurowany (konto Google / property ID)"})
         else:
             from ..connectors import ga4
             cli = ga4.client()

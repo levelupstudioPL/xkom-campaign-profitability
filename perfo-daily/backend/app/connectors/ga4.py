@@ -20,6 +20,11 @@ METRICS = ["sessions", "engagedSessions", "addToCarts", "checkouts", "ecommerceP
 
 def client():
     from google.analytics.data_v1beta import BetaAnalyticsDataClient
+
+    from . import google_auth
+    creds = google_auth.credentials()
+    if creds is not None:
+        return BetaAnalyticsDataClient(credentials=creds)
     if settings.google_application_credentials:
         import os
         os.environ.setdefault("GOOGLE_APPLICATION_CREDENTIALS", settings.google_application_credentials)

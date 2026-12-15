@@ -96,15 +96,22 @@ class Settings(BaseSettings):
     google_ads_json_key_file: str = ""
     google_ads_impersonated_email: str = ""
     google_application_credentials: str = ""
+    google_oauth_client_id: str = ""        # klient OAuth „Desktop app” do logowania kontem Google z aplikacji
+    google_oauth_client_secret: str = ""
     sync_lookback_days: int = 3
 
     @property
+    def google_token_present(self) -> bool:
+        return (self.data_dir / "google_token.json").exists()
+
+    @property
     def ads_configured(self) -> bool:
-        return bool(self.google_ads_developer_token and (self.google_ads_refresh_token or self.google_ads_json_key_file))
+        return bool(self.google_ads_developer_token and (self.google_ads_refresh_token or self.google_ads_json_key_file
+                                                         or self.google_token_present))
 
     @property
     def ga4_configured(self) -> bool:
-        return bool(self.google_application_credentials)   # tryb zainstalowany: otwórz przeglądarkę po starcie
+        return bool(self.google_application_credentials or self.google_token_present)   # tryb zainstalowany: otwórz przeglądarkę po starcie
 
     @field_validator("cors_origins", "trusted_origins", mode="before")
     @classmethod

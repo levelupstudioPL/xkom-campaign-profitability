@@ -1,0 +1,110 @@
+"""Połączenie z Google z poziomu aplikacji: ustawienia klienta OAuth / developer tokenu (admin) i logowanie kontem Google."""
+from __future__ import annotations
+
+import re
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from ..config import settings
+from ..connectors import google_auth
+from ..db import get_db
+from ..deps import current_user, require_role
+from ..models import User
+from ..security import audit
+
+router = APIRouter(prefix="/api/google", tags=["google"])
+
+_ENV_KEYS = {
+    "google_oauth_client_id": "GOOGLE_OAUTH_CLIENT_ID",
+    "google_oauth_client_secret": "GOOGLE_OAUTH_CLIENT_SECRET",
+    "google_ads_developer_token": "GOOGLE_ADS_DEVELOPER_TOKEN",
+    "google_ads_login_customer_id": "GOOGLE_ADS_LOGIN_CUSTOMER_ID",
+}
+
+
+def _mask(v: str) -> str:
+    return "" if not v else (v[:4] + "…" + v[-4:] if len(v) > 10 else "••••")
+
+
+@router.get("/status")
+def google_status(user: User = Depends(current_user)):
+    st = google_auth.status()
+    return {**st, "settings": {
+        "google_oauth_client_id": settings.google_oauth_client_id or settings.google_ads_client_id,
+        "google_oauth_client_secret": _mask(settings.google_oauth_client_secret or settings.google_ads_client_secret),
+        "google_ads_developer_token": _mask(settings.google_ads_developer_token),
+        "google_ads_login_customer_id": settings.google_ads_login_customer_id,
+    }, "can_edit": user.role == "admin"}
+
+
+class GoogleSettingsIn(BaseModel):
+    google_oauth_client_id: str | None = None
+    google_oauth_client_secret: str | None = None
+    google_ads_developer_token: str | None = None
+    google_ads_login_customer_id: str | None = None
+
+
+@router.patch("/settings")
+def save_settings(body: GoogleSettingsIn, request: Request, user: User = Depends(require_role("admin")),
+                  db: Session = Depends(get_db)):
+    """Zapis do pliku .env w katalogu danych + podmiana w działającym procesie."""
+    env_path = settings.data_dir / ".env"
+    lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
+    changed = []
+    for field, key in _ENV_KEYS.items():
+        val = getattr(body, field)
+        if val is None:
+            continue
+        val = val.strip()
+        if field == "google_ads_login_customer_id":
+            val = re.sub(r"[^0-9]", "", val)
+        setattr(settings, field, val)
+        lines = [ln for ln in lines if not ln.startswith(key + "=")]
+        if val:
+            lines.append(f"{key}={val}")
+        changed.append(key)
+    env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    audit(db, request, user.id, "google_settings", detail={"keys": changed})
+    db.commit()
+    return google_status(user)
+
+
+@router.post("/auth")
+def start_auth(request: Request, user: User = Depends(require_role("lead", "admin"))):
+    host = request.headers.get("host", f"127.0.0.1:{settings.port}")
+    # Google wymaga loopback IP dla klienta typu Desktop; "localhost" też jest akceptowany
+    redirect_uri = f"{request.url.scheme}://{host}/api/google/callback"
+    try:
+        url = google_auth.start_flow(redirect_uri)
+    except Exception as e:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e
+    return {"auth_url": url, "redirect_uri": redirect_uri}
+
+
+@router.get("/callback", response_class=HTMLResponse)
+def callback(state: str = "", code: str = "", error: str = ""):
+    if error or not code:
+        return HTMLResponse(_page("Nie udało się połączyć z Google", f"Google zwrócił: {error or 'brak kodu'}. Wróć do aplikacji i spróbuj ponownie."), status_code=400)
+    try:
+        data = google_auth.finish_flow(state, code)
+    except Exception as e:
+        return HTMLResponse(_page("Nie udało się połączyć z Google", str(e)), status_code=400)
+    return HTMLResponse(_page("Połączono z Google", f"Konto {data.get('email') or ''} jest połączone z Perfo Daily. Możesz zamknąć tę kartę i wrócić do aplikacji."))
+
+
+@router.post("/disconnect")
+def disconnect(request: Request, user: User = Depends(require_role("admin")), db: Session = Depends(get_db)):
+    google_auth.disconnect()
+    audit(db, request, user.id, "google_disconnect")
+    db.commit()
+    return {"connected": False}
+
+
+def _page(title: str, text: str) -> str:
+    return f"""<!doctype html><html lang="pl"><head><meta charset="utf-8"><title>{title}</title>
+<style>body{{font-family:Segoe UI,system-ui,sans-serif;background:#f4f5f7;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}}
+.b{{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:24px;max-width:460px}}h1{{font-size:20px;margin:0 0 8px}}p{{color:#374151}}</style></head>
+<body><div class="b"><h1>{title}</h1><p>{text}</p></div></body></html>"""

@@ -26,6 +26,11 @@ def sync_accounts_from_yaml(db: Session) -> list[Account]:
                 if f in vals:
                     setattr(acc, f, vals[f])
             db.add(acc)
+        else:
+            # istniejące konto: uzupełnij tylko puste identyfikatory (nie nadpisuj edycji lead'a)
+            for f in ("customer_id", "ga4_property"):
+                if not getattr(acc, f) and vals.get(f):
+                    setattr(acc, f, vals[f])
         out.append(acc)
     db.commit()
     return out

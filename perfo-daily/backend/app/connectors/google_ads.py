@@ -75,8 +75,12 @@ def client():
         if settings.google_ads_impersonated_email:
             cfg["impersonated_email"] = settings.google_ads_impersonated_email
     else:
-        cfg.update({"client_id": settings.google_ads_client_id, "client_secret": settings.google_ads_client_secret,
-                    "refresh_token": settings.google_ads_refresh_token})
+        from . import google_auth
+        oauth = google_auth.client_config()
+        rt = settings.google_ads_refresh_token or google_auth.refresh_token_value()
+        cid = settings.google_ads_client_id or (oauth["installed"]["client_id"] if oauth else "")
+        sec = settings.google_ads_client_secret or (oauth["installed"]["client_secret"] if oauth else "")
+        cfg.update({"client_id": cid, "client_secret": sec, "refresh_token": rt})
     return GoogleAdsClient.load_from_dict(cfg)
 
 

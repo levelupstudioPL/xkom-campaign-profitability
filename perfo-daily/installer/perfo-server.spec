@@ -3,6 +3,8 @@
 import os
 from pathlib import Path
 
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+
 ROOT = Path(SPECPATH).resolve().parent          # perfo-daily/
 BACKEND = ROOT / "backend"
 DIST = ROOT / "frontend" / "dist"
@@ -10,6 +12,12 @@ ICON = ROOT / "installer" / "branding" / "out" / "icon.ico"
 assert DIST.exists(), "Najpierw zbuduj frontend: cd frontend && npm run build"
 
 block_cipher = None
+
+# Biblioteki Google ładują moduły wersji API dynamicznie — trzeba je zebrać jawnie.
+google_hidden = (collect_submodules("google.ads.googleads") + collect_submodules("google.analytics.data_v1beta")
+                 + collect_submodules("google.oauth2") + collect_submodules("google_auth_oauthlib")
+                 + collect_submodules("google.api_core") + collect_submodules("grpc") + ["google.protobuf", "proto"])
+google_datas = collect_data_files("google.ads.googleads") + collect_data_files("google.analytics.data_v1beta") + collect_data_files("grpc")
 
 a = Analysis(
     [str(BACKEND / "server.py")],
@@ -19,15 +27,16 @@ a = Analysis(
         (str(DIST), "frontend_dist"),
         (str(BACKEND / "app" / "rules" / "catalog.yaml"), "app/rules"),
         (str(BACKEND / "app" / "rules" / "accounts.yaml"), "app/rules"),
-    ],
+    ] + google_datas,
     hiddenimports=[
         "uvicorn.logging", "uvicorn.loops", "uvicorn.loops.auto", "uvicorn.protocols", "uvicorn.protocols.http",
         "uvicorn.protocols.http.auto", "uvicorn.protocols.websockets", "uvicorn.protocols.websockets.auto",
         "uvicorn.lifespan", "uvicorn.lifespan.on", "email_validator", "bcrypt", "multipart", "python_multipart",
         "sqlalchemy.dialects.sqlite", "pandas", "yaml",
         "app.routers.auth", "app.routers.cards", "app.routers.imports", "app.routers.rules", "app.routers.status",
-        "app.routers.setup", "app.pipeline.synthetic", "app.pipeline.api_sync", "app.connectors.google_ads", "app.connectors.ga4",
-    ],
+        "app.routers.setup", "app.routers.google", "app.pipeline.synthetic", "app.pipeline.api_sync",
+        "app.connectors.google_ads", "app.connectors.ga4", "app.connectors.google_auth", "requests",
+    ] + google_hidden,
     hookspath=[],
     runtime_hooks=[],
     excludes=["tkinter", "matplotlib", "scipy", "IPython", "notebook", "pytest"],

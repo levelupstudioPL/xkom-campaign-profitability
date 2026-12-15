@@ -61,6 +61,25 @@ ekranów instalatora. `--no-tile` użyje logo bez kafelka w tle. Bez pliku logo 
 
 ## Konektor API (Google Ads + GA4) — zamiast ręcznych eksportów
 
+### Najprościej: logowanie kontem Google z aplikacji (GA4 od razu, Google Ads po dodaniu developer tokenu)
+
+1. **Klient OAuth** (raz, 5 minut, dowolne konto Google): [console.cloud.google.com](https://console.cloud.google.com) →
+   nowy projekt (np. „Perfo Daily”) → *APIs & Services → Library*: włącz **Google Analytics Data API** i **Google Ads API**
+   → *OAuth consent screen*: typ *External*, nazwa „Perfo Daily”, dodaj swój e-mail jako test user (w trybie testowym
+   logować się mogą tylko dodani użytkownicy — wystarczy jedno konto z dostępem do GA4 obu firm) → *Credentials → Create
+   credentials → OAuth client ID → Desktop app* → skopiuj **Client ID** i **Client secret**.
+2. W aplikacji (admin): *Dane → Połączenie z Google → Ustawienia Google* → wklej Client ID i Client secret → Zapisz.
+3. *Połącz konto Google* → otworzy się strona Google → zaloguj się kontem, które ma dostęp do GA4 x-kom (152611848) i
+   Neonet (252622930) → zgoda → „Połączono z Google”. Token zapisuje się w `%LOCALAPPDATA%\PerfoDaily\google_token.json`.
+4. *Konektor API → Sprawdź połączenia* → GA4 OK → *Pobierz z API (60 dni)* → *Przelicz*. Od tej chwili zadanie
+   `PerfoDaily-Daily` codziennie dociąga ostatnie 3 dni.
+5. **Google Ads API** wymaga dodatkowo **developer tokenu** z konta MCC (Google Ads → Narzędzia → Centrum API; poziom
+   *Basic access*, Google rozpatruje wniosek kilka dni). Wpisz go i ID konta MCC w *Ustawieniach Google* — zalogowane
+   konto Google musi mieć dostęp do kont 933-182-6641 (x-kom) i 647-583-7585 (Neonet) przez to MCC. Do tego czasu dane
+   Google Ads wgrywasz z CSV, a GA4 idzie z API.
+
+### Alternatywnie: konto serwisowe / zmienne w .env (jak w aplikacji rentowności)
+
 Perfo Daily ma własny konektor (`backend/app/connectors/`) na tych samych danych dostępowych, co aplikacja rentowności —
 jeśli masz już jej `.env`, skopiuj z niego zmienne `GOOGLE_ADS_*` i `GOOGLE_APPLICATION_CREDENTIALS`.
 

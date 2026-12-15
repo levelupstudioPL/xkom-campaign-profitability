@@ -130,3 +130,20 @@ def test_status_endpoint(client):
     accs = r.json()["accounts"]
     assert accs and {"account", "level", "data", "run", "list", "team", "verification"} <= set(accs[0])
     assert accs[0]["level"] in ("ok", "warn", "bad")
+
+
+def test_google_settings_and_auth_flow(client):
+    h = login(client)
+    r = client.get("/api/google/status")
+    assert r.status_code == 200 and r.json()["connected"] is False
+    r = client.post("/api/google/auth", headers=h)
+    assert r.status_code == 400  # brak klienta OAuth
+    r = client.patch("/api/google/settings", json={"google_oauth_client_id": "abc.apps.googleusercontent.com",
+                                                   "google_oauth_client_secret": "sekret-testowy", "google_ads_login_customer_id": "123-456-7890"}, headers=h)
+    assert r.status_code == 200 and r.json()["client_configured"] is True
+    assert r.json()["settings"]["google_ads_login_customer_id"] == "1234567890"
+    assert "sekret-testowy" not in r.text  # sekret maskowany
+    r = client.post("/api/google/auth", headers=h)
+    assert r.status_code == 200 and "accounts.google.com" in r.json()["auth_url"] and "/api/google/callback" in r.json()["redirect_uri"]
+    r = client.get("/api/google/callback?state=zly&code=x")
+    assert r.status_code == 400

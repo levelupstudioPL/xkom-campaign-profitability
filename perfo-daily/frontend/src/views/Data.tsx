@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type Account, type User } from "../api";
+import GooglePanel from "./GooglePanel";
 
 const SOURCE_PL: Record<string, string> = {
   ads_campaign: "Google Ads — kampanie (dzień)", ads_adgroup: "Google Ads — grupy reklam (dzień)",
@@ -117,12 +118,13 @@ export default function Data({ account, acc, user, canManage, onChanged }:
         </div>
       </div>
 
+      {canManage && <GooglePanel user={user} onChanged={load} />}
       {canManage && conn && (
         <div className="panel" style={{ marginBottom: 12 }}>
           <h2>Konektor API (Google Ads + GA4)</h2>
           <p className="muted small">
-            Google Ads: <b>{conn.ads_configured ? "skonfigurowany" : "brak danych dostępowych w .env"}</b>{conn.customer_id ? ` · konto ${conn.customer_id}` : " · wpisz Customer ID w konfiguracji konta poniżej"} &nbsp;|&nbsp;
-            GA4: <b>{conn.ga4_configured ? "skonfigurowany" : "brak konta serwisowego w .env"}</b>{conn.ga4_property ? ` · usługa ${conn.ga4_property}` : " · wpisz GA4 property ID poniżej"}
+            Google Ads: <b>{conn.ads_configured ? "skonfigurowany" : "brak developer tokenu lub konta Google"}</b>{conn.customer_id ? ` · konto ${conn.customer_id}` : " · wpisz Customer ID w konfiguracji konta poniżej"} &nbsp;|&nbsp;
+            GA4: <b>{conn.ga4_configured ? "skonfigurowany" : "połącz konto Google powyżej"}</b>{conn.ga4_property ? ` · usługa ${conn.ga4_property}` : " · wpisz GA4 property ID poniżej"}
           </p>
           <div className="row">
             <button disabled={busy} onClick={checkConn}>Sprawdź połączenia</button>

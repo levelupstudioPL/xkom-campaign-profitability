@@ -1,0 +1,65 @@
+name: Perfo Daily — instalator Windows
+# Buduje PerfoDaily-Setup-<wersja>.exe na windows-latest.
+# - ręcznie: Actions → "Perfo Daily — instalator Windows" → Run workflow → plik w artefaktach
+# - automatycznie z publikacją w Releases: git tag perfo-v0.1.0 && git push --tags
+on:
+  workflow_dispatch:
+  push:
+    tags: ["perfo-v*"]
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: perfo-daily
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Wersja
+        id: ver
+        shell: pwsh
+        run: |
+          $v = if ($env:GITHUB_REF -like 'refs/tags/perfo-v*') { $env:GITHUB_REF -replace 'refs/tags/perfo-v','' } else { (Get-Content desktop\package.json | ConvertFrom-Json).version }
+          "version=$v" >> $env:GITHUB_OUTPUT
+      - name: Zależności
+        run: |
+          pip install -r backend/requirements-dev.txt pyinstaller pillow
+          choco install innosetup --no-progress -y
+      - name: Testy backendu
+        run: cd backend && pytest -q
+      - name: Ikony
+        run: python installer/branding/make_icons.py
+      - name: Frontend
+        run: cd frontend && npm ci && npm run build
+      - name: Serwer (PyInstaller)
+        run: pyinstaller installer/perfo-server.spec --noconfirm --distpath dist --workpath build/pyinstaller
+      - name: Aplikacja desktopowa (Electron)
+        run: cd desktop && npm ci && npx electron-builder --win --dir
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc "/DAppVersion=${{ steps.ver.outputs.version }}" installer\PerfoDaily.iss
+      - name: Artefakt
+        uses: actions/upload-artifact@v4
+        with:
+          name: PerfoDaily-Setup-${{ steps.ver.outputs.version }}
+          path: perfo-daily/release/PerfoDaily-Setup-*.exe
+          if-no-files-found: error
+      - name: Release (tylko tag)
+        if: startsWith(github.ref, 'refs/tags/perfo-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: perfo-daily/release/PerfoDaily-Setup-*.exe
+          name: Perfo Daily ${{ steps.ver.outputs.version }}
+          body: |
+            Instalator Windows Perfo Daily. Pobierz `PerfoDaily-Setup-${{ steps.ver.outputs.version }}.exe`, uruchom, Dalej → Dalej.
+            Po instalacji otworzy się przeglądarka z kreatorem konta administratora.
+            Instalator nie jest podpisany certyfikatem — SmartScreen: „Więcej informacji” → „Uruchom mimo to”.

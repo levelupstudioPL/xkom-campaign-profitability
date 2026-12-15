@@ -17,7 +17,13 @@ let quitting = false;
 
 // ------------------------------------------------------------------ konfiguracja
 function loadConfig() {
-  try { config = { ...config, ...JSON.parse(fs.readFileSync(CONFIG_PATH(), "utf8")) }; } catch { /* pierwsze uruchomienie */ }
+  // 1) konfiguracja użytkownika; 2) default-config.json obok exe (zapisuje instalator, gdy serwer jest na tym komputerze)
+  try { config = { ...config, ...JSON.parse(fs.readFileSync(CONFIG_PATH(), "utf8")) }; return; } catch { /* pierwsze uruchomienie */ }
+  try {
+    const def = path.join(path.dirname(process.execPath), "default-config.json");
+    config = { ...config, ...JSON.parse(fs.readFileSync(def, "utf8")) };
+    saveConfig();
+  } catch { /* brak domyślnej konfiguracji */ }
 }
 function saveConfig() {
   fs.mkdirSync(path.dirname(CONFIG_PATH()), { recursive: true });

@@ -331,19 +331,16 @@ def _key_columns(source: str) -> list[str]:
 
 # ---------------------------------------------------------------- zapis
 
-def import_csv(db: Session, raw: bytes, source: str, account: str, filename: str,
-               user_id: str | None = None) -> ImportResult:
-    if source not in SOURCES:
-        raise ValueError(f"Nieznane źródło: {source}")
-    df, w1 = read_export(raw, source)
-    df, mapping, w2 = to_canonical(df, source)
+def replace_rows(db: Session, df: pd.DataFrame, source: str, account: str, filename: str,
+                 warnings: list[str] | None = None, user_id: str | None = None) -> ImportResult:
+    """Zapis ramki kanonicznej: wiersze źródła dla dat z ramki są zastępowane (idempotentnie)."""
     model = SOURCES[source]
     model_cols = {c.name for c in model.__table__.columns}
-    dates = sorted(set(df["date"]))
-    res = ImportResult(source=source, account=account, warnings=w1 + w2, columns_mapped=mapping)
-    if not dates:
-        res.warnings.append("Plik nie zawiera żadnych wierszy z danymi")
+    res = ImportResult(source=source, account=account, warnings=list(warnings or []))
+    if df.empty or "date" not in df.columns:
+        res.warnings.append("Brak wierszy z danymi")
         return res
+    dates = sorted(set(df["date"]))
     batch = ImportBatch(account=account, source=source, filename=filename, rows=len(df),
                         date_min=dates[0], date_max=dates[-1], warnings=res.warnings, user_id=user_id)
     db.add(batch)
@@ -358,4 +355,15 @@ def import_csv(db: Session, raw: bytes, source: str, account: str, filename: str
     db.bulk_insert_mappings(model, records)
     db.commit()
     res.rows, res.date_min, res.date_max, res.batch_id = len(records), dates[0], dates[-1], batch.id
+    return res
+
+
+def import_csv(db: Session, raw: bytes, source: str, account: str, filename: str,
+               user_id: str | None = None) -> ImportResult:
+    if source not in SOURCES:
+        raise ValueError(f"Nieznane źródło: {source}")
+    df, w1 = read_export(raw, source)
+    df, mapping, w2 = to_canonical(df, source)
+    res = replace_rows(db, df, source, account, filename, w1 + w2, user_id)
+    res.columns_mapped = mapping
     return res

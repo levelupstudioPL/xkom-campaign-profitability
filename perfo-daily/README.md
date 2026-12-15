@@ -15,12 +15,87 @@ perfo-daily/
 │   ├── app/rules/accounts.yaml   konfiguracja kont: cele ROAS/CPA, marże per kategoria, brand, promocje
 │   ├── app/pipeline/             import CSV (nagłówki PL/EN), metryki M-01..M-14, dane demo
 │   └── tests/                    pytest (auth, CSRF, import, silnik, statusy, weryfikacja)
+│   └── app/connectors/           konektor Google Ads API + GA4 Data API (alternatywa dla CSV)
 ├── frontend/    React + Vite — widoki Dziś / Status / Historia / Reguły / Dane (build serwowany przez backend)
 ├── desktop/     Electron — instalowany klient: ikona w zasobniku, powiadomienia, licznik kart
-└── run_daily.ps1  codzienne przeliczenie (Harmonogram zadań Windows)
+├── installer/   PyInstaller + Inno Setup + ikony z logo → jeden PerfoDaily-Setup.exe (build.ps1 / GitHub Actions)
+└── run_daily.ps1  codzienne przeliczenie (Harmonogram zadań Windows, wersja z repo)
 ```
 
-## Uruchomienie lokalne (Windows, PowerShell)
+## Instalacja dla użytkownika (bez wiedzy technicznej)
+
+1. Pobierz **`PerfoDaily-Setup-<wersja>.exe`** z zakładki *Releases* repozytorium (lub od leada).
+2. Uruchom. SmartScreen pokaże ostrzeżenie (instalator bez certyfikatu): *Więcej informacji → Uruchom mimo to*.
+3. Wybierz typ instalacji:
+   - **Serwer + aplikacja** — na komputerze osoby prowadzącej (lead / Michał). Serwer trzyma dane i liczy listy.
+   - **Tylko aplikacja** — na komputerach specjalistów; przy pierwszym starcie wpisują adres serwera, który dostaną od leada
+     (np. `http://10.0.5.12:8000`).
+4. Dalej → Zainstaluj. Po instalacji otworzy się przeglądarka z **kreatorem konta administratora** (imię, e-mail, hasło,
+   opcjonalnie dane demo). Od tej chwili serwer startuje sam przy logowaniu do Windows i codziennie o 07:00 pobiera dane
+   i przelicza listę (Harmonogram zadań: `PerfoDaily-Server`, `PerfoDaily-Daily`).
+5. Aplikacja desktopowa (ikona w zasobniku) loguje się do serwera tym samym kontem.
+
+Dane, baza i logi: `%LOCALAPPDATA%\PerfoDaily` (skrót „Dane i logi Perfo Daily” w menu Start). Odinstalowanie przez
+*Aplikacje → Perfo Daily* usuwa program i zadania z harmonogramu; dane zostają.
+
+Serwer domyślnie nasłuchuje tylko na tym komputerze (`127.0.0.1`). Żeby specjaliści łączyli się z sieci firmowej, w pliku
+`%LOCALAPPDATA%\PerfoDaily\.env` ustaw `HOST=0.0.0.0` i `TRUSTED_ORIGINS=http://<adres-ip-komputera>:8000`, a w zaporze
+Windows otwórz port 8000 dla sieci prywatnej. Docelowo (F1) serwer stoi na VM x-kom za HTTPS.
+
+### Budowanie instalatora
+
+- **GitHub Actions** (bez niczego lokalnie): *Actions → „Perfo Daily — instalator Windows” → Run workflow* — plik
+  `PerfoDaily-Setup-<wersja>.exe` w artefaktach; `git tag perfo-v0.1.1 && git push --tags` publikuje go w *Releases*.
+- **Lokalnie na Windows**: `winget install JRSoftware.InnoSetup`, potem `.\build.ps1` w `perfo-daily\` → `release\`.
+
+Składniki: `installer/perfo-server.spec` (PyInstaller, serwer + frontend w jednym katalogu, bez konsoli),
+`installer/PerfoDaily.iss` (Inno Setup: komponenty serwer/aplikacja, zadania harmonogramu, konfiguracja aplikacji
+z adresem serwera), `installer/branding/make_icons.py` (ikony z logo).
+
+### Logo firmy w ikonie i instalatorze
+
+Wrzuć plik **`installer/branding/logo.png`** (logo x-kom z materiałów brandowych: PNG z przezroczystością, kwadrat lub
+zbliżony, min. 512 px) i uruchom `python installer/branding/make_icons.py --bg "#<kolor-tła>"` (lub po prostu zbuduj
+instalator — skrypt robi to sam). Powstaną: ikona aplikacji i serwera (`.ico`, `.png`), ikona w zasobniku oraz grafiki
+ekranów instalatora. `--no-tile` użyje logo bez kafelka w tle. Bez pliku logo używany jest neutralny znak Perfo Daily.
+
+## Konektor API (Google Ads + GA4) — zamiast ręcznych eksportów
+
+Perfo Daily ma własny konektor (`backend/app/connectors/`) na tych samych danych dostępowych, co aplikacja rentowności —
+jeśli masz już jej `.env`, skopiuj z niego zmienne `GOOGLE_ADS_*` i `GOOGLE_APPLICATION_CREDENTIALS`.
+
+1. **Dostępy** (raz, najdłuższy etap — szczegóły w `../README.md`): developer token Google Ads (min. *Basic access*,
+   konto MCC), klient OAuth typu *Desktop app* w projekcie GCP z włączonymi *Google Ads API* i *Google Analytics Data
+   API*, konto serwisowe GCP (plik JSON) dodane w GA4 jako *Viewer* do usługi x-kom i Neonet.
+2. **Refresh token**: `pip install google-auth-oauthlib` i `python ..\scripts\google_ads_auth.py --client-id … --client-secret …`
+   (skrypt z aplikacji rentowności), logowanie kontem z dostępem do MCC.
+3. **`.env`** (w repo: `perfo-daily/.env`; w wersji zainstalowanej: `%LOCALAPPDATA%\PerfoDaily\.env`):
+   ```ini
+   GOOGLE_ADS_DEVELOPER_TOKEN=...
+   GOOGLE_ADS_CLIENT_ID=...
+   GOOGLE_ADS_CLIENT_SECRET=...
+   GOOGLE_ADS_REFRESH_TOKEN=...
+   GOOGLE_ADS_LOGIN_CUSTOMER_ID=1234567890          # MCC, bez myślników
+   GOOGLE_APPLICATION_CREDENTIALS=C:\sekrety\ga4-service-account.json
+   SYNC_LOOKBACK_DAYS=3                             # ile dni wstecz nadpisywać codziennie
+   ```
+4. **Konta**: w aplikacji *Dane → Konfiguracja konta* wpisz **Google Ads Customer ID** (`123-456-7890`) i **GA4 property ID**
+   dla x-kom i Neonet (albo w `backend/app/rules/accounts.yaml`).
+5. **Biblioteki** (tylko wersja z repo; instalator ma je w pakiecie): `pip install -r backend/requirements-connectors.txt`.
+6. **Test i pierwsze pobranie**: *Dane → Konektor API → Sprawdź połączenia*, potem *Pobierz z API* (np. 60 dni) — albo z CLI:
+   `python -m app.cli check` i `python -m app.cli sync --days 60`. Potem *Przelicz*.
+7. Codziennie: `run_daily.ps1` / zadanie `PerfoDaily-Daily` wykonuje `sync` (ostatnie `SYNC_LOOKBACK_DAYS` dni, nadpisanie
+   dojrzewających danych GA4) → `run` → `verify`.
+
+Co pobiera konektor: kampanie (koszt, kliknięcia, konwersje, udział w wyświetleniach, utracony IS budżet/ranking, strategia,
+tROAS/tCPA, budżet), grupy reklam (+ siła reklamy, liczba nagłówków/opisów RSA, status zasad, final URL), wyszukiwane hasła
+(+ czy dodane jako słowo), słowa kluczowe (+ wynik jakości), produkty Shopping/PMax; z GA4: sesje, zaangażowanie, koszyk,
+checkout, zakupy, przychód per kampania, landing i urządzenie (+ wyświetlenia produktów z `view_item`). Dopasowanie po
+`sessionGoogleAdsCampaignId` (wymaga połączenia GA4 ↔ Ads), awaryjnie `sessionCampaignId`. Dostępność produktu i status
+w Merchant Center nie są w Google Ads API — reguła FEED-02 odpala z nich tylko przy imporcie CSV z kolumną dostępności;
+podpięcie Merchant Center API jest w planie F1.
+
+## Uruchomienie lokalne z repo (deweloperskie, Windows, PowerShell)
 
 Wymagania: Python 3.11+, Node 20+.
 
@@ -35,7 +110,7 @@ cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
-python -m app.cli create-admin --email twoj@email.pl --name "Michał"   # hasło z promptu (min. 12 znaków, duża/mała litera, cyfra)
+python -m app.cli create-admin --email twoj@email.pl --name "Michał"   # lub pomiń: kreator w przeglądarce przy pierwszym wejściu
 python -m app.cli seed-demo          # 60 dni danych syntetycznych dla xkom i neonet (opcjonalnie)
 python -m app.cli run                # przeliczenie listy za wczoraj
 pytest                               # 13 testów

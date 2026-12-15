@@ -1,0 +1,4 @@
+# Konektory API (opcjonalne): pip install -r requirements-connectors.txt
+google-ads>=27.0
+google-analytics-data>=0.18
+google-auth-oauthlib>=1.2

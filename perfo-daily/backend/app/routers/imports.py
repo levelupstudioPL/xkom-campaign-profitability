@@ -65,6 +65,42 @@ async def upload_csv(request: Request, account: str = Form(...), source: str = F
             "warnings": res.warnings, "columns_mapped": res.columns_mapped}
 
 
+@router.get("/connectors")
+def connectors_status(account: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    require_account_access(account, user)
+    acc = db.get(Account, account)
+    if acc is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nie ma takiego konta")
+    return {"ads_configured": settings.ads_configured, "ga4_configured": settings.ga4_configured,
+            "customer_id": acc.customer_id, "ga4_property": acc.ga4_property, "lookback_days": settings.sync_lookback_days}
+
+
+@router.post("/connectors/check")
+def connectors_check(account: str, user: User = Depends(require_role("lead", "admin")), db: Session = Depends(get_db)):
+    require_account_access(account, user)
+    acc = db.get(Account, account)
+    if acc is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nie ma takiego konta")
+    from ..pipeline.api_sync import check_connections
+    return {"lines": check_connections(acc)}
+
+
+@router.post("/sync")
+def sync_api(request: Request, account: str, days: int | None = None,
+             user: User = Depends(require_role("lead", "admin")), db: Session = Depends(get_db)):
+    require_account_access(account, user)
+    acc = db.get(Account, account)
+    if acc is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nie ma takiego konta")
+    if days is not None and not 1 <= days <= 90:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "days musi być w zakresie 1–90")
+    from ..pipeline.api_sync import sync_account
+    results = sync_account(db, acc, days=days, user_id=user.id)
+    audit(db, request, user.id, "api_sync", "account", account, {"days": days, "results": results})
+    db.commit()
+    return {"results": results}
+
+
 @router.post("/demo")
 def seed_demo(request: Request, days: int = 60, user: User = Depends(require_role("admin")),
               db: Session = Depends(get_db)):

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import settings
 from .db import SessionLocal, init_db
-from .routers import auth, cards, imports, rules, status
+from .routers import auth, cards, imports, rules, setup, status
 from .security import SecurityHeadersMiddleware, purge_expired_sessions
 
 logging.basicConfig(level=logging.DEBUG if settings.debug else logging.INFO,
@@ -48,6 +47,7 @@ app.include_router(cards.router)
 app.include_router(rules.router)
 app.include_router(imports.router)
 app.include_router(status.router)
+app.include_router(setup.router)
 
 
 @app.exception_handler(Exception)
@@ -62,7 +62,7 @@ def health():
 
 
 # Zbudowany frontend (frontend/dist) serwowany z backendu — jeden proces w prod.
-_dist = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
+_dist = settings.frontend_dist
 if _dist.exists():
     app.mount("/assets", StaticFiles(directory=_dist / "assets"), name="assets")
 

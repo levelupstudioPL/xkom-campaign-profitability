@@ -1,0 +1,192 @@
+"""Konektor Google Ads API → ramki zgodne ze źródłami CSV (ads_campaign, ads_adgroup, ads_search_terms,
+ads_keywords, ads_products). Te same dane dostępowe co aplikacja rentowności (../app/connectors/google_ads.py):
+developer token (Basic), OAuth (client id/secret + refresh token) lub konto serwisowe, login_customer_id = MCC.
+
+Biblioteka `google-ads` jest opcjonalna (requirements-connectors.txt); importowana leniwie.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import logging
+
+import pandas as pd
+
+from ..config import settings
+
+log = logging.getLogger("perfo.connectors.ads")
+
+CAMPAIGN_Q = """
+SELECT segments.date, campaign.id, campaign.name, campaign.advertising_channel_type, campaign.status,
+  campaign.bidding_strategy_type, campaign.target_roas.target_roas, campaign.target_cpa.target_cpa_micros,
+  campaign_budget.amount_micros,
+  metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value,
+  metrics.search_impression_share, metrics.search_budget_lost_impression_share, metrics.search_rank_lost_impression_share
+FROM campaign
+WHERE segments.date BETWEEN '{d_from}' AND '{d_to}' AND campaign.status != 'REMOVED' AND metrics.impressions > 0
+"""
+
+ADGROUP_Q = """
+SELECT segments.date, campaign.id, campaign.name, ad_group.id, ad_group.name, ad_group.status,
+  metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value
+FROM ad_group
+WHERE segments.date BETWEEN '{d_from}' AND '{d_to}' AND ad_group.status != 'REMOVED' AND metrics.impressions > 0
+"""
+
+ADS_Q = """
+SELECT ad_group.id, ad_group_ad.ad.id, ad_group_ad.ad.type, ad_group_ad.ad_strength,
+  ad_group_ad.policy_summary.approval_status, ad_group_ad.ad.final_urls,
+  ad_group_ad.ad.responsive_search_ad.headlines, ad_group_ad.ad.responsive_search_ad.descriptions
+FROM ad_group_ad
+WHERE ad_group_ad.status = 'ENABLED' AND ad_group.status = 'ENABLED' AND campaign.status = 'ENABLED'
+"""
+
+SEARCH_TERMS_Q = """
+SELECT segments.date, campaign.id, ad_group.id, search_term_view.search_term, search_term_view.status,
+  segments.search_term_match_type,
+  metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value
+FROM search_term_view
+WHERE segments.date BETWEEN '{d_from}' AND '{d_to}' AND metrics.impressions > 0
+"""
+
+KEYWORDS_Q = """
+SELECT segments.date, campaign.id, ad_group.id, ad_group_criterion.criterion_id, ad_group_criterion.keyword.text,
+  ad_group_criterion.keyword.match_type, ad_group_criterion.quality_info.quality_score,
+  metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions
+FROM keyword_view
+WHERE segments.date BETWEEN '{d_from}' AND '{d_to}' AND ad_group_criterion.status != 'REMOVED' AND metrics.impressions > 0
+"""
+
+PRODUCTS_Q = """
+SELECT segments.date, campaign.id, segments.product_item_id, segments.product_title, segments.product_type_l1,
+  metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value
+FROM shopping_performance_view
+WHERE segments.date BETWEEN '{d_from}' AND '{d_to}' AND metrics.impressions > 0
+"""
+
+
+def client():
+    from google.ads.googleads.client import GoogleAdsClient
+
+    cfg: dict = {"developer_token": settings.google_ads_developer_token, "use_proto_plus": True}
+    if settings.google_ads_login_customer_id:
+        cfg["login_customer_id"] = settings.google_ads_login_customer_id.replace("-", "")
+    if settings.google_ads_json_key_file:
+        cfg["json_key_file_path"] = settings.google_ads_json_key_file
+        if settings.google_ads_impersonated_email:
+            cfg["impersonated_email"] = settings.google_ads_impersonated_email
+    else:
+        cfg.update({"client_id": settings.google_ads_client_id, "client_secret": settings.google_ads_client_secret,
+                    "refresh_token": settings.google_ads_refresh_token})
+    return GoogleAdsClient.load_from_dict(cfg)
+
+
+def _rows(cli, customer_id: str, query: str):
+    svc = cli.get_service("GoogleAdsService")
+    for batch in svc.search_stream(customer_id=customer_id.replace("-", ""), query=query):
+        yield from batch.results
+
+
+def _enum(v) -> str:
+    s = str(v)
+    return s.split(".")[-1] if "." in s else s
+
+
+def check(customer_id: str) -> str:
+    cli = client()
+    for r in _rows(cli, customer_id, "SELECT customer.id, customer.descriptive_name, customer.currency_code FROM customer LIMIT 1"):
+        return f"Google Ads OK: {r.customer.descriptive_name} ({r.customer.id}, {r.customer.currency_code})"
+    return "Google Ads: brak odpowiedzi"
+
+
+def fetch_campaigns(cli, customer_id: str, d_from: dt.date, d_to: dt.date) -> pd.DataFrame:
+    out = []
+    for r in _rows(cli, customer_id, CAMPAIGN_Q.format(d_from=d_from, d_to=d_to)):
+        troas = r.campaign.target_roas.target_roas if r.campaign.target_roas and r.campaign.target_roas.target_roas else None
+        tcpa = r.campaign.target_cpa.target_cpa_micros / 1e6 if r.campaign.target_cpa and r.campaign.target_cpa.target_cpa_micros else None
+        out.append(dict(
+            date=dt.date.fromisoformat(r.segments.date), campaign_id=str(r.campaign.id), campaign_name=r.campaign.name,
+            campaign_type=_enum(r.campaign.advertising_channel_type), status=_enum(r.campaign.status),
+            bidding_strategy=_enum(r.campaign.bidding_strategy_type), target_roas=troas, target_cpa=tcpa,
+            budget=r.campaign_budget.amount_micros / 1e6 if r.campaign_budget.amount_micros else None,
+            cost=r.metrics.cost_micros / 1e6, impressions=int(r.metrics.impressions), clicks=int(r.metrics.clicks),
+            conversions=float(r.metrics.conversions), conv_value=float(r.metrics.conversions_value),
+            search_is=_frac(r.metrics.search_impression_share),
+            lost_is_budget=_frac(r.metrics.search_budget_lost_impression_share),
+            lost_is_rank=_frac(r.metrics.search_rank_lost_impression_share)))
+    return pd.DataFrame(out)
+
+
+def _frac(v):
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return None
+    return None if v <= 0 else min(v, 1.0)
+
+
+def fetch_adgroups(cli, customer_id: str, d_from: dt.date, d_to: dt.date) -> pd.DataFrame:
+    daily = []
+    for r in _rows(cli, customer_id, ADGROUP_Q.format(d_from=d_from, d_to=d_to)):
+        daily.append(dict(date=dt.date.fromisoformat(r.segments.date), campaign_id=str(r.campaign.id), campaign_name=r.campaign.name,
+                          ad_group_id=str(r.ad_group.id), ad_group_name=r.ad_group.name, status=_enum(r.ad_group.status),
+                          cost=r.metrics.cost_micros / 1e6, impressions=int(r.metrics.impressions), clicks=int(r.metrics.clicks),
+                          conversions=float(r.metrics.conversions), conv_value=float(r.metrics.conversions_value)))
+    df = pd.DataFrame(daily)
+    if df.empty:
+        return df
+    # atrybuty reklam per grupa: najlepsza siła reklamy, liczba nagłówków/opisów pierwszej RSA, najgorszy status zasad, final URL
+    order = {"POOR": 0, "AVERAGE": 1, "GOOD": 2, "EXCELLENT": 3}
+    attrs: dict[str, dict] = {}
+    for r in _rows(cli, customer_id, ADS_Q):
+        gid = str(r.ad_group.id)
+        a = attrs.setdefault(gid, {"ad_strength": None, "headlines_count": None, "descriptions_count": None,
+                                   "ad_policy_status": "APPROVED", "final_url": None})
+        strength = _enum(r.ad_group_ad.ad_strength)
+        if strength in order and (a["ad_strength"] is None or order[strength] < order.get(a["ad_strength"], 9)):
+            a["ad_strength"] = strength   # najsłabsza aktywna RSA decyduje o karcie
+        pol = _enum(r.ad_group_ad.policy_summary.approval_status)
+        if pol in ("DISAPPROVED",) or (pol in ("APPROVED_LIMITED", "AREA_OF_INTEREST_ONLY") and a["ad_policy_status"] == "APPROVED"):
+            a["ad_policy_status"] = "DISAPPROVED" if pol == "DISAPPROVED" else "LIMITED"
+        if _enum(r.ad_group_ad.ad.type) == "RESPONSIVE_SEARCH_AD" and a["headlines_count"] is None:
+            a["headlines_count"] = len(r.ad_group_ad.ad.responsive_search_ad.headlines)
+            a["descriptions_count"] = len(r.ad_group_ad.ad.responsive_search_ad.descriptions)
+        if a["final_url"] is None and r.ad_group_ad.ad.final_urls:
+            a["final_url"] = list(r.ad_group_ad.ad.final_urls)[0]
+    for col in ("ad_strength", "headlines_count", "descriptions_count", "ad_policy_status", "final_url"):
+        df[col] = df["ad_group_id"].map(lambda g, c=col: attrs.get(g, {}).get(c))
+    return df
+
+
+def fetch_search_terms(cli, customer_id: str, d_from: dt.date, d_to: dt.date) -> pd.DataFrame:
+    out = []
+    for r in _rows(cli, customer_id, SEARCH_TERMS_Q.format(d_from=d_from, d_to=d_to)):
+        st = _enum(r.search_term_view.status)
+        out.append(dict(date=dt.date.fromisoformat(r.segments.date), campaign_id=str(r.campaign.id), ad_group_id=str(r.ad_group.id),
+                        search_term=r.search_term_view.search_term, match_type=_enum(r.segments.search_term_match_type),
+                        is_keyword=st in ("ADDED", "ADDED_EXCLUDED"),
+                        cost=r.metrics.cost_micros / 1e6, impressions=int(r.metrics.impressions), clicks=int(r.metrics.clicks),
+                        conversions=float(r.metrics.conversions), conv_value=float(r.metrics.conversions_value)))
+    return pd.DataFrame(out)
+
+
+def fetch_keywords(cli, customer_id: str, d_from: dt.date, d_to: dt.date) -> pd.DataFrame:
+    out = []
+    for r in _rows(cli, customer_id, KEYWORDS_Q.format(d_from=d_from, d_to=d_to)):
+        qs = r.ad_group_criterion.quality_info.quality_score
+        out.append(dict(date=dt.date.fromisoformat(r.segments.date), campaign_id=str(r.campaign.id), ad_group_id=str(r.ad_group.id),
+                        keyword_id=str(r.ad_group_criterion.criterion_id), keyword=r.ad_group_criterion.keyword.text,
+                        match_type=_enum(r.ad_group_criterion.keyword.match_type), quality_score=int(qs) if qs else None,
+                        cost=r.metrics.cost_micros / 1e6, impressions=int(r.metrics.impressions), clicks=int(r.metrics.clicks),
+                        conversions=float(r.metrics.conversions)))
+    return pd.DataFrame(out)
+
+
+def fetch_products(cli, customer_id: str, d_from: dt.date, d_to: dt.date) -> pd.DataFrame:
+    out = []
+    for r in _rows(cli, customer_id, PRODUCTS_Q.format(d_from=d_from, d_to=d_to)):
+        out.append(dict(date=dt.date.fromisoformat(r.segments.date), campaign_id=str(r.campaign.id),
+                        item_id=str(r.segments.product_item_id), product_title=r.segments.product_title,
+                        category=r.segments.product_type_l1 or None, availability=None, product_status=None,
+                        cost=r.metrics.cost_micros / 1e6, impressions=int(r.metrics.impressions), clicks=int(r.metrics.clicks),
+                        conversions=float(r.metrics.conversions), conv_value=float(r.metrics.conversions_value)))
+    return pd.DataFrame(out)

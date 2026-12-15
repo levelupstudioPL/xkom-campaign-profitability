@@ -181,7 +181,7 @@ def campaign_frame(f: Frames, window: int = 7) -> pd.DataFrame:
     out["cost_change_vs_b14"] = _safe_div(out["cost_per_day_3"] - out["cost_per_day_b14"], out["cost_per_day_b14"])
     out["revenue_change_vs_b14"] = _safe_div(out["revenue_per_day_3"] - out["revenue_per_day_b14"], out["revenue_per_day_b14"])
     out["sessions_change_dod"] = out["campaign_id"].map(lambda cid: _sessions_dod(ga, cid, f.run_date))
-    out["has_ga4_match"] = out["sessions_28"] > 0
+    out["has_ga4_match"] = (out["sessions_28"] > 0) | (out["purchases_28"] > 0) | (out["item_views_28"] > 0)
     out["margin"] = 1.0 / out["break_even_roas"]
     out["account"] = acc.key
     return out

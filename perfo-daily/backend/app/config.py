@@ -1,53 +1,110 @@
-"""Konfiguracja aplikacji — wszystkie sekrety i parametry z pliku .env."""
+"""Konfiguracja aplikacji — sekrety i parametry z pliku .env lub zmiennych środowiskowych.
+
+Dwa tryby pracy:
+- deweloperski (uruchomienie z repo): dane w backend/data/, .env w perfo-daily/.env
+- zainstalowany (PyInstaller, Windows): dane w %LOCALAPPDATA%\\PerfoDaily (lub ~/.perfodaily),
+  SECRET_KEY generowany automatycznie do pliku secret.key, pliki aplikacji w katalogu instalacji.
+"""
 from __future__ import annotations
 
+import os
+import secrets
+import sys
 from pathlib import Path
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-BASE_DIR = Path(__file__).resolve().parent.parent  # backend/
-PROJECT_DIR = BASE_DIR.parent                      # perfo-daily/
+FROZEN = bool(getattr(sys, "frozen", False))
+BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))  # pliki aplikacji
+BASE_DIR = Path(__file__).resolve().parent.parent if not FROZEN else BUNDLE_DIR       # backend/
+PROJECT_DIR = BASE_DIR.parent
+
+
+def default_data_dir() -> Path:
+    if env := os.environ.get("PERFO_DATA_DIR"):
+        return Path(env)
+    if FROZEN:
+        base = os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+        return Path(base) / "PerfoDaily"
+    return BASE_DIR / "data"
+
+
+_DATA_DIR = default_data_dir()
+_DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _env_files() -> tuple[Path, ...]:
+    return (_DATA_DIR / ".env", PROJECT_DIR / ".env", BASE_DIR / ".env")
+
+
+def _secret_from_file() -> str:
+    """W trybie zainstalowanym klucz sesji żyje w pliku w katalogu danych (tylko dla bieżącego użytkownika)."""
+    f = _DATA_DIR / "secret.key"
+    if f.exists():
+        return f.read_text(encoding="utf-8").strip()
+    key = secrets.token_urlsafe(48)
+    f.write_text(key, encoding="utf-8")
+    try:
+        os.chmod(f, 0o600)
+    except OSError:
+        pass
+    return key
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(
-        env_file=(PROJECT_DIR / ".env", BASE_DIR / ".env"),
-        env_file_encoding="utf-8",
-        extra="ignore",
-    )
+    model_config = SettingsConfigDict(env_file=_env_files(), env_file_encoding="utf-8", extra="ignore")
 
     app_name: str = "Perfo Daily"
     env: str = Field(default="dev", description="dev | prod")
     debug: bool = False
+    host: str = "127.0.0.1"
+    port: int = 8000
 
-    # Baza danych — SQLite w F0, podmienialna na Postgres przez DATABASE_URL
-    database_url: str = f"sqlite:///{(BASE_DIR / 'data' / 'perfo.db').as_posix()}"
+    database_url: str = f"sqlite:///{(_DATA_DIR / 'perfo.db').as_posix()}"
 
-    # Sesje i bezpieczeństwo
-    secret_key: str = Field(default="CHANGE-ME-generate-with-python-secrets", min_length=16)
+    secret_key: str = Field(default="", min_length=0)
     session_cookie_name: str = "perfo_session"
     session_ttl_hours: int = 12
     session_idle_minutes: int = 120
-    cookie_secure: bool = False           # w prod ustaw True (HTTPS)
+    cookie_secure: bool = False
     cookie_samesite: str = "lax"
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
     trusted_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173",
                                   "http://localhost:8000", "http://127.0.0.1:8000"]
 
-    # Ochrona logowania
     login_max_failures: int = 5
     login_lockout_minutes: int = 15
     login_rate_limit_per_minute: int = 10
     password_min_length: int = 12
 
-    # Pipeline
-    data_dir: Path = BASE_DIR / "data"
-    imports_dir: Path = BASE_DIR / "data" / "imports"
+    data_dir: Path = _DATA_DIR
+    imports_dir: Path = _DATA_DIR / "imports"
     rules_catalog: Path = BASE_DIR / "app" / "rules" / "catalog.yaml"
     accounts_config: Path = BASE_DIR / "app" / "rules" / "accounts.yaml"
+    frontend_dist: Path = (BUNDLE_DIR / "frontend_dist") if FROZEN else (PROJECT_DIR / "frontend" / "dist")
     shortlist_limit: int = 10
     per_category_limit: int = 4
+    open_browser: bool = True
+
+    # Konektory API (opcjonalne; te same zmienne co w aplikacji rentowności — można skopiować .env)
+    google_ads_developer_token: str = ""
+    google_ads_client_id: str = ""
+    google_ads_client_secret: str = ""
+    google_ads_refresh_token: str = ""
+    google_ads_login_customer_id: str = ""
+    google_ads_json_key_file: str = ""
+    google_ads_impersonated_email: str = ""
+    google_application_credentials: str = ""
+    sync_lookback_days: int = 3
+
+    @property
+    def ads_configured(self) -> bool:
+        return bool(self.google_ads_developer_token and (self.google_ads_refresh_token or self.google_ads_json_key_file))
+
+    @property
+    def ga4_configured(self) -> bool:
+        return bool(self.google_application_credentials)   # tryb zainstalowany: otwórz przeglądarkę po starcie
 
     @field_validator("cors_origins", "trusted_origins", mode="before")
     @classmethod
@@ -65,5 +122,12 @@ settings = Settings()
 settings.data_dir.mkdir(parents=True, exist_ok=True)
 settings.imports_dir.mkdir(parents=True, exist_ok=True)
 
-if settings.is_prod and settings.secret_key.startswith("CHANGE-ME"):
-    raise RuntimeError("SECRET_KEY musi być ustawiony w .env w środowisku prod")
+if not settings.secret_key or settings.secret_key.startswith("CHANGE-ME"):
+    if settings.is_prod and not FROZEN:
+        raise RuntimeError("SECRET_KEY musi być ustawiony w .env w środowisku prod")
+    settings.secret_key = _secret_from_file()
+
+# własny adres serwera zawsze zaufany (frontend serwowany z backendu, aplikacja desktopowa)
+for _o in (f"http://localhost:{settings.port}", f"http://127.0.0.1:{settings.port}"):
+    if _o not in settings.trusted_origins:
+        settings.trusted_origins.append(_o)

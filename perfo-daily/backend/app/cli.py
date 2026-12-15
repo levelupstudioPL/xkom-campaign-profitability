@@ -6,6 +6,8 @@
   import --account xkom --source ads_campaign --file raport.csv
   run [--account xkom] [--date 2026-12-14] [--dry-run]    przeliczenie reguł i publikacja listy
   verify                                                  weryfikacja kart "Zrobione" po terminie
+  check [--account xkom]                                  test połączeń z Google Ads API i GA4
+  sync [--account xkom] [--days 3] [--sources ads_campaign,ga4_campaign]   pobranie danych z API
   purge-sessions
 """
 from __future__ import annotations
@@ -92,6 +94,31 @@ def cmd_run(args):
             print(f"Zweryfikowano kart: {n}")
 
 
+def cmd_check(args):
+    from .pipeline.api_sync import check_connections
+    with SessionLocal() as db:
+        sync_accounts_from_yaml(db)
+        for acc in db.execute(select(Account)).scalars().all():
+            if args.account and acc.key != args.account:
+                continue
+            print(f"[{acc.key}]")
+            for line in check_connections(acc):
+                print("   " + line)
+
+
+def cmd_sync(args):
+    from .pipeline.api_sync import sync_account
+    sources = tuple(s.strip() for s in args.sources.split(",") if s.strip()) if args.sources else None
+    with SessionLocal() as db:
+        sync_accounts_from_yaml(db)
+        for acc in db.execute(select(Account)).scalars().all():
+            if args.account and acc.key != args.account:
+                continue
+            print(f"[{acc.key}]")
+            for r in sync_account(db, acc, days=args.days, sources=sources):
+                print("   " + (f"{r['source']}: {r['rows']} wierszy ({r['date_min']} – {r['date_max']})" if "rows" in r else f"{r['source']}: BŁĄD {r['error']}"))
+
+
 def cmd_verify(_):
     from .rules.engine import verify_due
     with SessionLocal() as db:
@@ -133,6 +160,14 @@ def main(argv=None):
     r.add_argument("--dry-run", action="store_true")
     r.set_defaults(fn=cmd_run)
     sub.add_parser("verify").set_defaults(fn=cmd_verify)
+    c = sub.add_parser("check")
+    c.add_argument("--account")
+    c.set_defaults(fn=cmd_check)
+    y = sub.add_parser("sync")
+    y.add_argument("--account")
+    y.add_argument("--days", type=int, default=None)
+    y.add_argument("--sources", default="")
+    y.set_defaults(fn=cmd_sync)
     sub.add_parser("purge-sessions").set_defaults(fn=cmd_purge)
     args = p.parse_args(argv)
     init_db()

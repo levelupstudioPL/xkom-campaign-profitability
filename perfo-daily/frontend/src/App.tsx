@@ -6,6 +6,7 @@ import History from "./views/History";
 import Rules from "./views/Rules";
 import Data from "./views/Data";
 import Status from "./views/Status";
+import Setup from "./views/Setup";
 import ChangePassword from "./views/ChangePassword";
 
 type View = "today" | "status" | "history" | "rules" | "data";
@@ -21,6 +22,7 @@ declare global {
 
 export default function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
+  const [setup, setSetup] = useState<{ needs_setup: boolean; installed: boolean } | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [account, setAccount] = useState<string>(() => localStorage.getItem("perfo.account") || "");
   const [view, setView] = useState<View>("today");
@@ -33,7 +35,10 @@ export default function App() {
 
   useEffect(() => {
     api.me().then((u) => { setCsrf(u.csrf_token); setUser(u); loadAccounts(); })
-      .catch(() => setUser(null));
+      .catch(async () => {
+        try { const st = await api.setupStatus(); setSetup(st); } catch { /* brak serwera */ }
+        setUser(null);
+      });
   }, [loadAccounts]);
 
   useEffect(() => { if (account) localStorage.setItem("perfo.account", account); }, [account]);
@@ -45,6 +50,7 @@ export default function App() {
   };
 
   if (user === undefined) return <div className="empty">Ładowanie…</div>;
+  if (user === null && setup?.needs_setup) return <Setup installed={setup.installed} onDone={(u) => { setSetup(null); onLogin(u); }} />;
   if (user === null) return <Login onLogin={onLogin} />;
   if (user.must_change_password) return <ChangePassword user={user} onDone={(u) => { setCsrf(u.csrf_token); setUser(u); }} />;
 

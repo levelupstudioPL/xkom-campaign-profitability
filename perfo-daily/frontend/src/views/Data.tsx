@@ -18,12 +18,14 @@ export default function Data({ account, acc, user, canManage, onChanged }:
   const [busy, setBusy] = useState(false);
   const [cfg, setCfg] = useState<any>(null);
   const [newUser, setNewUser] = useState({ email: "", name: "", password: "", role: "specialist", accounts: "" });
+  const [conn, setConn] = useState<{ ads_configured: boolean; ga4_configured: boolean; customer_id?: string | null; ga4_property?: string | null; lookback_days: number } | null>(null);
+  const [syncDays, setSyncDays] = useState(30);
 
   const load = useCallback(async () => {
     try {
       const [s, i] = await Promise.all([api.sources(), api.imports(account)]);
       setSources(s); setImports(i);
-      if (canManage) setCfg(await api.accountConfig(account));
+      if (canManage) { setCfg(await api.accountConfig(account)); setConn(await api.connectors(account)); }
     } catch (e) { setMsg({ err: e instanceof ApiError ? e.message : "Błąd" }); }
   }, [account, canManage]);
   useEffect(() => { load(); }, [load]);
@@ -53,10 +55,25 @@ export default function Data({ account, acc, user, canManage, onChanged }:
     catch (e) { setMsg({ err: e instanceof ApiError ? e.message : "Błąd" }); }
     finally { setBusy(false); }
   };
+  const checkConn = async () => {
+    setBusy(true); setMsg({});
+    try { const r = await api.connectorsCheck(account); setMsg({ ok: r.lines.join("\n") }); }
+    catch (e) { setMsg({ err: e instanceof ApiError ? e.message : "Błąd" }); }
+    finally { setBusy(false); }
+  };
+  const syncNow = async () => {
+    setBusy(true); setMsg({ ok: "Pobieram dane z API… (przy 30+ dniach może potrwać kilka minut)" });
+    try {
+      const r = await api.sync(account, syncDays);
+      setMsg({ ok: r.results.map((x: any) => "rows" in x ? `${x.source}: ${x.rows} wierszy (${x.date_min} – ${x.date_max})` : `${x.source}: BŁĄD ${x.error}`).join("\n") });
+      await load();
+    } catch (e) { setMsg({ err: e instanceof ApiError ? e.message : "Błąd" }); }
+    finally { setBusy(false); }
+  };
   const saveCfg = async () => {
     setBusy(true);
     try {
-      const body: any = { customer_id: cfg.customer_id, target_roas: Number(cfg.target_roas), target_cpa: Number(cfg.target_cpa),
+      const body: any = { customer_id: cfg.customer_id, ga4_property: cfg.ga4_property, target_roas: Number(cfg.target_roas), target_cpa: Number(cfg.target_cpa),
         monthly_budget: Number(cfg.monthly_budget), brand_pattern: cfg.brand_pattern,
         excluded_brands: String(cfg.excluded_brands_text ?? (cfg.excluded_brands || []).join(", ")).split(",").map((s: string) => s.trim()).filter(Boolean),
         promo_days: String(cfg.promo_days_text ?? (cfg.promo_days || []).join(", ")).split(",").map((s: string) => s.trim()).filter(Boolean),
@@ -100,6 +117,24 @@ export default function Data({ account, acc, user, canManage, onChanged }:
         </div>
       </div>
 
+      {canManage && conn && (
+        <div className="panel" style={{ marginBottom: 12 }}>
+          <h2>Konektor API (Google Ads + GA4)</h2>
+          <p className="muted small">
+            Google Ads: <b>{conn.ads_configured ? "skonfigurowany" : "brak danych dostępowych w .env"}</b>{conn.customer_id ? ` · konto ${conn.customer_id}` : " · wpisz Customer ID w konfiguracji konta poniżej"} &nbsp;|&nbsp;
+            GA4: <b>{conn.ga4_configured ? "skonfigurowany" : "brak konta serwisowego w .env"}</b>{conn.ga4_property ? ` · usługa ${conn.ga4_property}` : " · wpisz GA4 property ID poniżej"}
+          </p>
+          <div className="row">
+            <button disabled={busy} onClick={checkConn}>Sprawdź połączenia</button>
+            <select value={syncDays} onChange={(e) => setSyncDays(Number(e.target.value))} style={{ width: 150 }}>
+              {[3, 7, 14, 30, 60, 90].map((d) => <option key={d} value={d}>ostatnie {d} dni</option>)}
+            </select>
+            <button className="primary" disabled={busy || !(conn.ads_configured || conn.ga4_configured)} onClick={syncNow}>Pobierz z API</button>
+            <span className="muted small">Codzienna synchronizacja (ostatnie {conn.lookback_days} dni) jest w run_daily.ps1. Instrukcja dostępów: README → „Konektor API”.</span>
+          </div>
+        </div>
+      )}
+
       <div className="panel" style={{ marginBottom: 12 }}>
         <h2>Ostatnie importy</h2>
         {imports.length === 0 ? <p className="muted">Brak importów.</p> : (
@@ -114,7 +149,8 @@ export default function Data({ account, acc, user, canManage, onChanged }:
         <div className="panel" style={{ marginBottom: 12 }}>
           <h2>Konfiguracja konta</h2>
           <div className="row">
-            <div className="field" style={{ width: 200 }}><label>Google Ads Customer ID (deep linki)</label><input value={cfg.customer_id || ""} onChange={(e) => setCfg({ ...cfg, customer_id: e.target.value })} placeholder="123-456-7890" /></div>
+            <div className="field" style={{ width: 200 }}><label>Google Ads Customer ID</label><input value={cfg.customer_id || ""} onChange={(e) => setCfg({ ...cfg, customer_id: e.target.value })} placeholder="123-456-7890" /></div>
+            <div className="field" style={{ width: 160 }}><label>GA4 property ID</label><input value={cfg.ga4_property || ""} onChange={(e) => setCfg({ ...cfg, ga4_property: e.target.value })} placeholder="123456789" /></div>
             <div className="field" style={{ width: 120 }}><label>Cel ROAS</label><input value={cfg.target_roas} onChange={(e) => setCfg({ ...cfg, target_roas: e.target.value })} /></div>
             <div className="field" style={{ width: 120 }}><label>Cel CPA (zł)</label><input value={cfg.target_cpa} onChange={(e) => setCfg({ ...cfg, target_cpa: e.target.value })} /></div>
             <div className="field" style={{ width: 160 }}><label>Budżet miesięczny (zł)</label><input value={cfg.monthly_budget} onChange={(e) => setCfg({ ...cfg, monthly_budget: e.target.value })} /></div>

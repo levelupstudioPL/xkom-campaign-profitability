@@ -11,3 +11,7 @@ desktop/release/
 *.db
 *.db-wal
 *.db-shm
+dist/
+build/
+release/
+installer/branding/out/

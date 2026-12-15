@@ -1,0 +1,91 @@
+"""Punkt wejścia serwera w wersji zainstalowanej (PyInstaller): python server.py [--port 8000] [--no-browser]
+
+Uruchamia API + interfejs, otwiera przeglądarkę. Logi w katalogu danych (%LOCALAPPDATA%\\PerfoDaily\\server.log).
+"""
+from __future__ import annotations
+
+import argparse
+import logging
+import os
+import socket
+import sys
+import threading
+import webbrowser
+from logging.handlers import RotatingFileHandler
+
+
+def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--port", type=int, default=int(os.environ.get("PERFO_PORT", "8000")))
+    p.add_argument("--host", default=os.environ.get("PERFO_HOST", "127.0.0.1"))
+    p.add_argument("--no-browser", action="store_true")
+    p.add_argument("--run-daily", action="store_true", help="synchronizacja API + przeliczenie + weryfikacja i wyjście (Harmonogram zadań)")
+    args = p.parse_args()
+    os.environ.setdefault("PORT", str(args.port))
+
+    from app.config import settings  # noqa: E402  (po ustawieniu PORT)
+    log_file = settings.data_dir / "server.log"
+    handler = RotatingFileHandler(log_file, maxBytes=2_000_000, backupCount=3, encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    logging.getLogger().addHandler(handler)
+    logging.getLogger().setLevel(logging.INFO)
+
+    if args.run_daily:
+        _run_daily()
+        return
+
+    url = f"http://{args.host}:{args.port}/"
+    if _port_in_use(args.host, args.port):
+        # serwer już działa (np. drugi klik w skrót) — tylko otwórz przeglądarkę
+        if not args.no_browser:
+            webbrowser.open(url)
+        logging.getLogger("perfo").info("Serwer już działa na %s — otwieram przeglądarkę", url)
+        return
+
+    if not args.no_browser and settings.open_browser:
+        threading.Timer(1.5, lambda: webbrowser.open(url)).start()
+
+    import uvicorn
+
+    from app.main import app
+    uvicorn.run(app, host=args.host, port=args.port, log_config=None, access_log=False)
+
+
+def _run_daily() -> None:
+    """Codzienne zadanie: sync z API (jeśli skonfigurowany) → przeliczenie list → weryfikacja kart."""
+    import datetime as dt
+
+    from app.models import Account
+    from app.pipeline.accounts import sync_accounts_from_yaml
+    from app.pipeline.api_sync import sync_account
+    from app.rules.engine import run_account, verify_due
+    from sqlalchemy import select
+
+    from app.db import SessionLocal, init_db
+
+    log = logging.getLogger("perfo.daily")
+    init_db()
+    run_date = dt.date.today() - dt.timedelta(days=1)
+    with SessionLocal() as db:
+        sync_accounts_from_yaml(db)
+        for acc in db.execute(select(Account)).scalars().all():
+            try:
+                for r in sync_account(db, acc):
+                    log.info("[%s] sync %s", acc.key, r)
+            except Exception:
+                log.exception("[%s] sync nieudany — liczę na danych z bazy", acc.key)
+            run = run_account(db, acc, run_date)
+            log.info("[%s] run %s: kandydatów %s, kart %s", acc.key, run.status, run.candidates, run.cards_created)
+        log.info("zweryfikowano kart: %s", verify_due(db, dt.date.today()))
+
+
+def _port_in_use(host: str, port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.5)
+        return s.connect_ex((host, port)) == 0
+
+
+if __name__ == "__main__":
+    if getattr(sys, "frozen", False):
+        os.chdir(os.path.dirname(sys.executable))
+    main()

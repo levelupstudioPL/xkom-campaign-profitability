@@ -30,6 +30,6 @@ jobs:
         with:
           node-version: "20"
       - run: pip install -r backend/requirements-dev.txt
-      - run: ruff check backend/app backend/tests
+      - run: ruff check backend/app backend/tests backend/server.py
       - run: cd backend && pytest -q
       - run: cd frontend && npm ci && npm run build

@@ -86,6 +86,11 @@ export const api = {
     return call<any>("POST", "/api/imports/csv", undefined, fd);
   },
   seedDemo: () => call<any>("POST", "/api/imports/demo"),
+  connectors: (account: string) => call<{ ads_configured: boolean; ga4_configured: boolean; customer_id?: string | null; ga4_property?: string | null; lookback_days: number }>("GET", `/api/imports/connectors?account=${encodeURIComponent(account)}`),
+  connectorsCheck: (account: string) => call<{ lines: string[] }>("POST", `/api/imports/connectors/check?account=${encodeURIComponent(account)}`),
+  sync: (account: string, days?: number) => call<{ results: any[] }>("POST", `/api/imports/sync?account=${encodeURIComponent(account)}${days ? `&days=${days}` : ""}`),
+  setupStatus: () => call<{ needs_setup: boolean; installed: boolean; data_dir: string; version: string }>("GET", "/api/setup/status"),
+  setupAdmin: (body: { email: string; name: string; password: string; demo_data: boolean }) => call<User>("POST", "/api/setup/admin", body),
   status: (days = 7) => call<any>("GET", `/api/status?days=${days}`),
   accountConfig: (key: string) => call<any>("GET", `/api/rules/account/${encodeURIComponent(key)}`),
   updateAccount: (key: string, body: Record<string, unknown>) => call<any>("PATCH", `/api/rules/account/${encodeURIComponent(key)}`, body),

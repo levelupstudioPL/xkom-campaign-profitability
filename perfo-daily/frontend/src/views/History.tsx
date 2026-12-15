@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, pln, type Card, type User } from "../api";
 import { CardItem } from "./CardItem";
 
-export default function History({ account }: { account: string; user: User }) {
+export default function History({ account, claude }: { account: string; user: User; claude: boolean }) {
   const [cards, setCards] = useState<Card[]>([]);
   const [recovered, setRecovered] = useState(0);
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -42,7 +42,7 @@ export default function History({ account }: { account: string; user: User }) {
       </div>
       {error && <div className="error">{error}</div>}
       {visible.length === 0 && <div className="empty panel">Brak kart w tym zakresie.</div>}
-      {visible.map((c) => <CardItem key={c.id} card={c} showStatus onChange={(n) => setCards((cs) => cs.map((x) => (x.id === n.id ? { ...n, status_by_name: x.status_by_name } : x)))} />)}
+      {visible.map((c) => <CardItem key={c.id} card={c} showStatus claude={claude} onChange={(n) => setCards((cs) => cs.map((x) => (x.id === n.id ? { ...n, status_by_name: x.status_by_name } : x)))} />)}
     </div>
   );
 }

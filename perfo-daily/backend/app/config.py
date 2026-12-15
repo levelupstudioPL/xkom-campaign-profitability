@@ -102,6 +102,10 @@ class Settings(BaseSettings):
     google_oauth_client_secret: str = ""
     sync_lookback_days: int = 3
 
+    # Warstwa LLM (Claude) — klucz wpisuje admin w aplikacji
+    anthropic_api_key: str = ""
+    anthropic_model: str = "claude-sonnet-5-5"
+
     @property
     def google_token_present(self) -> bool:
         return (self.data_dir / "google_token.json").exists()

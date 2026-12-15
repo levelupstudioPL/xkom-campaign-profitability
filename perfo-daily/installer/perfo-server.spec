@@ -17,7 +17,8 @@ block_cipher = None
 # Biblioteki Google ładują moduły wersji API dynamicznie — trzeba je zebrać jawnie.
 google_hidden = (collect_submodules("google.ads.googleads") + collect_submodules("google.analytics.data_v1beta")
                  + collect_submodules("google.oauth2") + collect_submodules("google_auth_oauthlib")
-                 + collect_submodules("google.api_core") + collect_submodules("grpc") + ["google.protobuf", "proto"])
+                 + collect_submodules("google.api_core") + collect_submodules("grpc") + ["google.protobuf", "proto"]
+                 + collect_submodules("anthropic") + ["httpx", "jiter", "distro", "sniffio", "anyio"])
 google_datas = collect_data_files("google.ads.googleads") + collect_data_files("google.analytics.data_v1beta") + collect_data_files("grpc")
 
 a = Analysis(
@@ -36,7 +37,7 @@ a = Analysis(
         "sqlalchemy.dialects.sqlite", "pandas", "yaml",
         "app.routers.auth", "app.routers.cards", "app.routers.imports", "app.routers.rules", "app.routers.status",
         "app.routers.setup", "app.routers.google", "app.pipeline.synthetic", "app.pipeline.api_sync",
-        "app.connectors.google_ads", "app.connectors.ga4", "app.connectors.google_auth", "requests",
+        "app.connectors.google_ads", "app.connectors.ga4", "app.connectors.google_auth", "requests", "app.llm",
     ] + google_hidden,
     hookspath=[],
     runtime_hooks=[],

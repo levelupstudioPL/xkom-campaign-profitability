@@ -201,6 +201,65 @@ def history(account: str, days: int = Query(default=30, ge=1, le=365), mine: boo
             "counts": {s: sum(1 for c in cards if c.status == s) for s in CARD_STATUSES}}
 
 
+class AskIn(BaseModel):
+    question: str = Field(min_length=3, max_length=1000)
+
+
+@router.post("/cards/{card_id}/suggest")
+def card_suggest(card_id: str, kind: str, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """kind: rsa_headlines | negatives | explain — propozycje Claude w kontekście karty (bez danych osobowych)."""
+    from .. import llm
+    c = db.get(Card, card_id)
+    if c is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nie ma takiej karty")
+    require_account_access(c.account, user)
+    if not llm.configured():
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Warstwa Claude nie jest skonfigurowana — admin wpisuje klucz API w Dane → Ustawienia Claude")
+    extra = _llm_extra(db, c, kind)
+    try:
+        out = llm.run(kind, c, extra)
+    except ValueError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
+    except Exception as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Błąd Claude API: {e}") from e
+    audit(db, request, user.id, "llm_suggest", "card", c.id, {"kind": kind, "usage": out.get("usage")})
+    db.commit()
+    return out
+
+
+@router.post("/cards/{card_id}/ask")
+def card_ask(card_id: str, body: AskIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from .. import llm
+    c = db.get(Card, card_id)
+    if c is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nie ma takiej karty")
+    require_account_access(c.account, user)
+    if not llm.configured():
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Warstwa Claude nie jest skonfigurowana")
+    try:
+        out = llm.run("ask", c, _llm_extra(db, c, "explain"), question=body.question)
+    except Exception as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Błąd Claude API: {e}") from e
+    audit(db, request, user.id, "llm_ask", "card", c.id, {"usage": out.get("usage")})
+    db.commit()
+    return out
+
+
+def _llm_extra(db: Session, c: Card, kind: str) -> dict:
+    """Dodatkowy kontekst z bazy: najlepsze wyszukiwane hasła grupy (do RSA) — bez danych osobowych."""
+    from ..models import AdsSearchTermDaily
+    extra: dict = {}
+    if kind == "rsa_headlines" and c.object_level == "adgroup":
+        since = dt.date.today() - dt.timedelta(days=30)
+        rows = db.execute(
+            select(AdsSearchTermDaily.search_term, func.sum(AdsSearchTermDaily.clicks), func.sum(AdsSearchTermDaily.conversions))
+            .where(AdsSearchTermDaily.account == c.account, AdsSearchTermDaily.ad_group_id == c.object_id, AdsSearchTermDaily.date >= since)
+            .group_by(AdsSearchTermDaily.search_term).order_by(func.sum(AdsSearchTermDaily.conversions).desc()).limit(15)).all()
+        extra["najlepsze_wyszukiwane_hasla_30d"] = [{"haslo": t, "klikniecia": int(cl or 0), "konwersje": round(float(cv or 0), 1)} for t, cl, cv in rows]
+        extra["sklep"] = "x-kom" if c.account == "xkom" else "Neonet"
+    return extra
+
+
 class RunIn(BaseModel):
     account: str
     run_date: dt.date | None = None

@@ -208,6 +208,16 @@ krytyczne), wartość otwartych i zrobionych kart, aktywność zespołu w wybran
 wartość), wyniki weryfikacji z 30 dni (poprawa / bez zmian / brak danych, odzyskane zł/dzień), ostatnie importy per
 źródło i reguły flagowane do przeglądu (> 40% odrzuceń). Odświeża się co 2 minuty.
 
+## Warstwa Claude na kartach
+
+Admin wpisuje klucz API Anthropic w *Dane → Połączenie z Google → Ustawienia Claude* (klucz z console.anthropic.com,
+zapis do `.env` w katalogu danych). Potem na każdej karcie: **Dlaczego to problem?** (wyjaśnienie + hipotezy + jak je
+sprawdzić), **Zaproponuj nagłówki RSA** (karty CONT: 15 nagłówków ≤ 30 zn. i 4 opisy ≤ 90 zn. na bazie najlepszych
+wyszukiwanych haseł grupy; klik kopiuje), **Pogrupuj wykluczenia** (karty KW-01/KW-04: listy wykluczeń z typem
+dopasowania + hasła, których nie wykluczać) i pole **Zapytaj** o dowolne pytanie w kontekście karty.
+Claude nie decyduje, co jest problemem (robią to reguły) i nie zmienia kampanii; dostaje wyłącznie zagregowane metryki
+karty i nazwy obiektów, z filtrem adresów e-mail i numerów telefonów. Każde wywołanie trafia do logu audytu.
+
 ## Bezpieczeństwo (F0)
 
 - Konta lokalne: bcrypt (12 rund), polityka hasła (12+ znaków), wymuszona zmiana hasła tymczasowego.

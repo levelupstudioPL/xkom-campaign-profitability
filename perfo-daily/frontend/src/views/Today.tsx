@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, pln, num, type Account, type Card, type Summary, type User } from "../api";
 import { CardItem } from "./CardItem";
 
-export default function Today({ account, acc, canManage }: { account: string; acc?: Account; user: User; canManage: boolean }) {
+export default function Today({ account, acc, canManage, claude }: { account: string; acc?: Account; user: User; canManage: boolean; claude: boolean }) {
   const [runDate, setRunDate] = useState<string | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
@@ -84,9 +84,9 @@ export default function Today({ account, acc, canManage }: { account: string; ac
       </div>
       {openCards.length === 0 && doneCards.length === 0 && <div className="empty panel">Brak pilnych poprawek na dziś.</div>}
       {openCards.length === 0 && doneCards.length > 0 && <div className="ok">Wszystkie karty z dzisiejszej listy obsłużone.</div>}
-      {openCards.map((c) => <CardItem key={c.id} card={c} onChange={onChange} />)}
+      {openCards.map((c) => <CardItem key={c.id} card={c} onChange={onChange} claude={claude} />)}
       {doneCards.length > 0 && <h3 className="muted" style={{ marginTop: 16 }}>Obsłużone dziś</h3>}
-      {doneCards.map((c) => <CardItem key={c.id} card={c} onChange={onChange} showStatus />)}
+      {doneCards.map((c) => <CardItem key={c.id} card={c} onChange={onChange} showStatus claude={claude} />)}
     </div>
   );
 }

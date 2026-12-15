@@ -6,9 +6,21 @@ const CAT_PL: Record<string, string> = { KOSZT: "Koszt", STRAT: "Strategia", CON
 const STATUS_PL: Record<string, string> = { open: "Otwarta", done: "Zrobione", snoozed: "Odłożona", dismissed: "Odrzucona", expired: "Wygasła" };
 const REASONS: [string, string][] = [["intended", "To celowe — tak ma być"], ["bad_rule", "Zła reguła / zły próg"], ["bad_data", "Złe dane"], ["other", "Inne"]];
 
-export function CardItem({ card, onChange, defaultOpen = false, showStatus = false }:
-  { card: Card; onChange: (c: Card) => void; defaultOpen?: boolean; showStatus?: boolean }) {
+export function CardItem({ card, onChange, defaultOpen = false, showStatus = false, claude = false }:
+  { card: Card; onChange: (c: Card) => void; defaultOpen?: boolean; showStatus?: boolean; claude?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
+  const [ai, setAi] = useState<{ kind: string; text: string; data?: any } | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [question, setQuestion] = useState("");
+  const askClaude = async (kind: "rsa_headlines" | "negatives" | "explain" | "ask") => {
+    setAiBusy(true); setError(null);
+    try {
+      const r = kind === "ask" ? { kind: "ask", text: (await api.ask(card.id, question)).text } : await api.suggest(card.id, kind);
+      setAi(r);
+    } catch (e) { setError(e instanceof ApiError ? e.message : "Błąd"); }
+    finally { setAiBusy(false); }
+  };
+  const copyText = async (t: string) => { try { await navigator.clipboard.writeText(t); } catch { /* brak schowka */ } };
   const [dialog, setDialog] = useState<"snooze" | "dismiss" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,6 +101,37 @@ export function CardItem({ card, onChange, defaultOpen = false, showStatus = fal
           {card.status === "done" && !vr && card.verify_due && <div className="verify">Zrobione{card.status_by_name ? ` przez ${card.status_by_name}` : ""} — weryfikacja efektu {card.verify_due}{card.comment ? ` · „${card.comment}”` : ""}</div>}
           {card.status === "snoozed" && <div className="verify">Odłożona do {card.snooze_until}</div>}
           {card.status === "dismissed" && <div className="verify">Odrzucona: {REASONS.find((r) => r[0] === card.dismiss_reason)?.[1]}{card.comment ? ` · „${card.comment}”` : ""}</div>}
+          {claude && (
+            <div className="ai">
+              <div className="row" style={{ gap: 6 }}>
+                <span className="small muted">Claude:</span>
+                <button className="small" disabled={aiBusy} onClick={() => askClaude("explain")}>Dlaczego to problem?</button>
+                {card.action.llm_suggest === "rsa_headlines" && <button className="small" disabled={aiBusy} onClick={() => askClaude("rsa_headlines")}>Zaproponuj nagłówki RSA</button>}
+                {(card.rule_id === "REC-KW-01" || card.rule_id === "REC-KW-04") && <button className="small" disabled={aiBusy} onClick={() => askClaude("negatives")}>Pogrupuj wykluczenia</button>}
+                <input value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="zadaj pytanie o tę kartę…" style={{ width: 260, padding: "4px 8px" }} onKeyDown={(e) => { if (e.key === "Enter" && question.length > 2) askClaude("ask"); }} />
+                <button className="small" disabled={aiBusy || question.length < 3} onClick={() => askClaude("ask")}>Zapytaj</button>
+                {aiBusy && <span className="muted small">myślę…</span>}
+              </div>
+              {ai && ai.kind === "rsa_headlines" && ai.data ? (
+                <div className="ai-out">
+                  <b>Nagłówki (≤30 zn.)</b><div className="copy">{ai.data.headlines?.map((h: string, i: number) => <code key={i} title="kliknij, by skopiować" onClick={() => copyText(h)}>{h}</code>)}</div>
+                  <b>Opisy (≤90 zn.)</b><div className="copy">{ai.data.descriptions?.map((d: string, i: number) => <code key={i} onClick={() => copyText(d)}>{d}</code>)}</div>
+                  {ai.data.pinned_brand_headline && <p className="small">Do przypięcia: <code onClick={() => copyText(ai.data.pinned_brand_headline)}>{ai.data.pinned_brand_headline}</code></p>}
+                  {ai.data.notes && <p className="small muted">{ai.data.notes}</p>}
+                  <button className="small" onClick={() => copyText([...(ai.data.headlines || []), "", ...(ai.data.descriptions || [])].join("\n"))}>Kopiuj wszystko</button>
+                </div>
+              ) : ai && ai.kind === "negatives" && ai.data ? (
+                <div className="ai-out">
+                  {ai.data.groups?.map((g: any, i: number) => <div key={i}><b>{g.name}</b> <span className="badge">{g.match_type}</span><div className="copy">{g.terms?.map((t: string, j: number) => <code key={j} onClick={() => copyText(t)}>{t}</code>)}<button className="small" onClick={() => copyText((g.terms || []).join("\n"))}>Kopiuj grupę</button></div></div>)}
+                  {ai.data.keep?.length > 0 && <p className="small"><b>Nie wykluczaj:</b> {ai.data.keep.map((k: any) => `${k.term} (${k.why})`).join("; ")}</p>}
+                  {ai.data.notes && <p className="small muted">{ai.data.notes}</p>}
+                </div>
+              ) : ai ? (
+                <div className="ai-out summary-text">{ai.text}</div>
+              ) : null}
+              <p className="muted small" style={{ margin: "4px 0 0" }}>Propozycje do sprawdzenia przez Ciebie — Claude dostaje tylko metryki tej karty, bez danych osobowych.</p>
+            </div>
+          )}
           {error && <div className="error">{error}</div>}
           <div className="actions">
             {card.status !== "done" && <button className="primary" disabled={busy} onClick={() => act({ status: "done" })}>Zrobione</button>}

@@ -22,6 +22,8 @@ _ENV_KEYS = {
     "google_oauth_client_secret": "GOOGLE_OAUTH_CLIENT_SECRET",
     "google_ads_developer_token": "GOOGLE_ADS_DEVELOPER_TOKEN",
     "google_ads_login_customer_id": "GOOGLE_ADS_LOGIN_CUSTOMER_ID",
+    "anthropic_api_key": "ANTHROPIC_API_KEY",
+    "anthropic_model": "ANTHROPIC_MODEL",
 }
 
 
@@ -37,7 +39,9 @@ def google_status(user: User = Depends(current_user)):
         "google_oauth_client_secret": _mask(settings.google_oauth_client_secret or settings.google_ads_client_secret),
         "google_ads_developer_token": _mask(settings.google_ads_developer_token),
         "google_ads_login_customer_id": settings.google_ads_login_customer_id,
-    }, "can_edit": user.role == "admin"}
+        "anthropic_api_key": _mask(settings.anthropic_api_key),
+        "anthropic_model": settings.anthropic_model,
+    }, "claude_configured": bool(settings.anthropic_api_key), "can_edit": user.role == "admin"}
 
 
 class GoogleSettingsIn(BaseModel):
@@ -45,6 +49,8 @@ class GoogleSettingsIn(BaseModel):
     google_oauth_client_secret: str | None = None
     google_ads_developer_token: str | None = None
     google_ads_login_customer_id: str | None = None
+    anthropic_api_key: str | None = None
+    anthropic_model: str | None = None
 
 
 @router.patch("/settings")

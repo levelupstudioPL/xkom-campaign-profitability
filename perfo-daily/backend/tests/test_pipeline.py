@@ -160,3 +160,25 @@ def test_local_password_reset(client):
     assert client.get(f"/api/setup/reset/{token}").status_code == 404  # jednorazowy
     client.cookies.clear()
     assert client.post("/api/auth/login", json={"email": "spec@test.pl", "password": "NoweHaslo12345"}, headers=ORIGIN).status_code == 200
+
+
+def test_llm_endpoints_without_key(client):
+    h = login(client)
+    r = client.get("/api/cards/today?account=xkom")
+    card = r.json()["cards"][0]
+    r = client.post(f"/api/cards/{card['id']}/suggest?kind=explain", headers=h)
+    assert r.status_code == 503
+    r = client.post(f"/api/cards/{card['id']}/ask", json={"question": "dlaczego?"}, headers=h)
+    assert r.status_code == 503
+
+
+def test_llm_context_has_no_pii():
+    from types import SimpleNamespace
+
+    from app import llm
+    card = SimpleNamespace(account="xkom", rule_id="REC-KW-01", category="KW", severity="high", object_level="search_term",
+                           object_name="napisz do jan.kowalski@firma.pl tel 500 600 700", campaign_name="Search", title="t",
+                           summary="s", evidence=[], action={"steps": [], "copy_items": ["laptop jan@x.pl"]}, value_pln=1.0, related=[])
+    ctx = llm.card_context(card)
+    assert "jan.kowalski@firma.pl" not in ctx["obiekt"] and "500 600 700" not in ctx["obiekt"]
+    assert ctx["elementy"] == ["laptop [email]"]

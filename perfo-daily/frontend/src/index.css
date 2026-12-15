@@ -90,3 +90,9 @@ tr.off td { opacity: .5; }
 .dialog { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; z-index: 10; }
 .dialog .box { background: var(--panel); border-radius: var(--radius); padding: 18px; width: 420px; max-width: 95vw; }
 .empty { text-align: center; padding: 40px; color: var(--muted); }
+
+/* warstwa Claude na karcie */
+.ai { margin-top: 10px; padding: 10px; border: 1px dashed var(--line); border-radius: 8px; background: #fafafa; }
+.ai-out { margin-top: 8px; font-size: 13px; }
+.ai-out b { display: block; margin: 6px 0 2px; }
+.ai-out code { cursor: pointer; }

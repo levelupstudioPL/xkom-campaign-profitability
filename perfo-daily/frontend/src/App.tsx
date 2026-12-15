@@ -27,8 +27,10 @@ export default function App() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [account, setAccount] = useState<string>(() => localStorage.getItem("perfo.account") || "");
   const [view, setView] = useState<View>("today");
+  const [claude, setClaude] = useState(false);
 
   const loadAccounts = useCallback(async () => {
+    api.googleStatus().then((g) => setClaude(!!g.claude_configured)).catch(() => setClaude(false));
     const accs = await api.accounts();
     setAccounts(accs);
     setAccount((a) => (a && accs.some((x) => x.key === a) ? a : accs[0]?.key || ""));
@@ -81,9 +83,9 @@ export default function App() {
       </header>
       <main className="main">
         {!account && <div className="empty">Brak dostępu do żadnego konta — poproś administratora.</div>}
-        {account && view === "today" && <Today account={account} acc={acc} user={user} canManage={canManage} />}
+        {account && view === "today" && <Today account={account} acc={acc} user={user} canManage={canManage} claude={claude} />}
         {view === "status" && <Status />}
-        {account && view === "history" && <History account={account} user={user} />}
+        {account && view === "history" && <History account={account} user={user} claude={claude} />}
         {account && view === "rules" && <Rules account={account} canManage={canManage} />}
         {account && view === "data" && <Data account={account} acc={acc} user={user} canManage={canManage} onChanged={loadAccounts} />}
       </main>

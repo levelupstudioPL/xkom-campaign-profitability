@@ -12,3 +12,4 @@ google-analytics-data>=0.18
 google-ads>=27.0
 google-auth-oauthlib>=1.2
 requests>=2.31
+anthropic>=0.40

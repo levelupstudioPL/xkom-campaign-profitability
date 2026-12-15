@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type User } from "../api";
 
-type GStatus = { client_configured: boolean; connected: boolean; email?: string | null; connected_at?: string | null; can_edit: boolean; settings: Record<string, string> };
+type GStatus = { client_configured: boolean; connected: boolean; email?: string | null; connected_at?: string | null; can_edit: boolean; claude_configured: boolean; settings: Record<string, string> };
 
 export default function GooglePanel({ user, onChanged }: { user: User; onChanged: () => void }) {
   const [st, setSt] = useState<GStatus | null>(null);
-  const [form, setForm] = useState({ google_oauth_client_id: "", google_oauth_client_secret: "", google_ads_developer_token: "", google_ads_login_customer_id: "" });
+  const [form, setForm] = useState({ google_oauth_client_id: "", google_oauth_client_secret: "", google_ads_developer_token: "", google_ads_login_customer_id: "", anthropic_api_key: "", anthropic_model: "" });
   const [msg, setMsg] = useState<{ ok?: string; err?: string }>({});
   const [busy, setBusy] = useState(false);
   const [authUrl, setAuthUrl] = useState<string | null>(null);
@@ -13,7 +13,7 @@ export default function GooglePanel({ user, onChanged }: { user: User; onChanged
   const load = useCallback(async () => {
     try {
       const s = await api.googleStatus(); setSt(s);
-      setForm((f) => ({ ...f, google_oauth_client_id: s.settings.google_oauth_client_id || "", google_ads_login_customer_id: s.settings.google_ads_login_customer_id || "" }));
+      setForm((f) => ({ ...f, google_oauth_client_id: s.settings.google_oauth_client_id || "", google_ads_login_customer_id: s.settings.google_ads_login_customer_id || "", anthropic_model: s.settings.anthropic_model || "" }));
     } catch (e) { setMsg({ err: e instanceof ApiError ? e.message : "Błąd" }); }
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -28,7 +28,7 @@ export default function GooglePanel({ user, onChanged }: { user: User; onChanged
     try {
       const body: Record<string, string> = {};
       for (const [k, v] of Object.entries(form)) if (v) body[k] = v;
-      setSt(await api.googleSettings(body)); setForm((f) => ({ ...f, google_oauth_client_secret: "", google_ads_developer_token: "" }));
+      setSt(await api.googleSettings(body)); setForm((f) => ({ ...f, google_oauth_client_secret: "", google_ads_developer_token: "", anthropic_api_key: "" }));
       setMsg({ ok: "Zapisano ustawienia Google." });
     } catch (e) { setMsg({ err: e instanceof ApiError ? e.message : "Błąd" }); }
     finally { setBusy(false); }
@@ -78,6 +78,17 @@ export default function GooglePanel({ user, onChanged }: { user: User; onChanged
             <div className="field" style={{ width: 200 }}><label>MCC (login customer ID)</label><input value={form.google_ads_login_customer_id} onChange={(e) => setForm({ ...form, google_ads_login_customer_id: e.target.value })} placeholder="1234567890" /></div>
           </div>
           <button className="primary" disabled={busy} onClick={save}>Zapisz ustawienia Google</button>
+        </details>
+      )}
+      {st.can_edit && (
+        <details style={{ marginTop: 12 }}>
+          <summary className="small" style={{ cursor: "pointer" }}>Ustawienia Claude (admin): klucz API Anthropic — propozycje nagłówków, wykluczeń i odpowiedzi „dlaczego?” na kartach</summary>
+          <p className="muted small">Klucz z console.anthropic.com → API Keys. Claude dostaje wyłącznie zagregowane metryki karty (bez danych osobowych); nie zmienia kampanii i nie decyduje, co jest problemem. Status: <b>{st.claude_configured ? "skonfigurowany" : "brak klucza"}</b>.</p>
+          <div className="row">
+            <div className="field" style={{ width: 360 }}><label>ANTHROPIC_API_KEY {st.settings.anthropic_api_key ? `(zapisany ${st.settings.anthropic_api_key})` : ""}</label><input type="password" value={form.anthropic_api_key} onChange={(e) => setForm({ ...form, anthropic_api_key: e.target.value })} placeholder="sk-ant-…" /></div>
+            <div className="field" style={{ width: 220 }}><label>Model</label><input value={form.anthropic_model} onChange={(e) => setForm({ ...form, anthropic_model: e.target.value })} placeholder="claude-sonnet-5-5" /></div>
+          </div>
+          <button className="primary" disabled={busy} onClick={save}>Zapisz ustawienia Claude</button>
         </details>
       )}
     </div>

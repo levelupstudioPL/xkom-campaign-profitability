@@ -1,0 +1,39 @@
+{
+  "name": "perfo-daily-desktop",
+  "productName": "Perfo Daily",
+  "version": "0.1.0",
+  "description": "Codzienna shortlista poprawek kampanii Google Ads (x-kom / Neonet) — klient desktopowy",
+  "author": "Level Up Michał Dziwniel",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win",
+    "dist:all": "electron-builder --win --mac --linux"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "pl.levelupstudio.perfodaily",
+    "productName": "Perfo Daily",
+    "artifactName": "PerfoDaily-Setup-${version}.${ext}",
+    "directories": { "output": "release", "buildResources": "build" },
+    "files": ["src/**/*", "package.json"],
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.ico" },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Perfo Daily",
+      "runAfterFinish": true,
+      "language": "1045"
+    },
+    "mac": { "target": ["dmg"], "category": "public.app-category.business" },
+    "linux": { "target": ["AppImage"], "category": "Office" }
+  }
+}

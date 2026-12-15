@@ -12,6 +12,10 @@ Dane są pobierane automatycznie raz dziennie (bez ręcznych eksportów), zapisy
 
 > **Status: MVP.** Moduły konektorów i model są oddzielone od magazynu danych, żeby w kolejnym kroku przenieść tabele do hurtowni ClickHouse (PBI 716688) zamiast utrzymywać osobną bazę.
 
+> **Perfo Daily** — siostrzana aplikacja w katalogu [`perfo-daily/`](perfo-daily/README.md): codzienna shortlista
+> poprawek kampanii dla specjalistów performance (x-kom / Neonet) z logowaniem, importem CSV, katalogiem reguł
+> i klientem desktopowym. W fazie F1 korzysta z konektorów Google Ads / GA4 z tej aplikacji.
+
 ## Hosting
 
 | Element | Gdzie | Konfiguracja |

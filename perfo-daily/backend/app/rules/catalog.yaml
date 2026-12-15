@@ -1,0 +1,741 @@
+# Katalog reguł Perfo Daily. Każda reguła = rekord konfiguracyjny, nie kod.
+#
+# level      : ramka danych, na której działa warunek (account | campaign | adgroup | landing | device |
+#              search_term | keyword | product) — kolumny patrz pipeline/metrics.py
+# condition  : wyrażenie pandas.query; parametry z `params` dostępne jako @nazwa
+# params     : progi edytowalne przez lead'a w aplikacji (bez deployu)
+# min_sample : minimalna próbka (kolumna: wartość) — poniżej reguła milczy
+# value      : wyrażenie pandas.eval → szacowana wartość w zł/dzień
+# severity   : low | medium | high | critical  (urgency 1 / 2 / 4 / 8)
+# templates  : {kolumna} lub {kolumna:pln} {kolumna:pct} {kolumna:int} {kolumna:n1}
+# verify     : metryka i kierunek poprawy sprawdzany po verify_after_days od "Zrobione"
+# enabled    : false = w katalogu, ale wymaga danych, których jeszcze nie importujemy
+
+rules:
+
+  # ============================================================== KOSZT
+  - id: REC-KOSZT-01
+    name: Wydatek bez transakcji
+    category: KOSZT
+    level: campaign
+    window_days: 7
+    severity: critical
+    enabled: true
+    params: {min_cost_3d: 500}
+    min_sample: {cost_3: 1}
+    condition: "cost_3 > @min_cost_3d and purchases_3 == 0 and purchases_b14 > 0 and has_ga4_match and not is_brand and status == 'ENABLED'"
+    value: "cost_3 / 3"
+    title: "Kampania wydaje, a GA4 nie widzi transakcji od {days_without_purchase:int} dni"
+    summary: "{campaign_name}: {cost_3:pln} wydane w 3 dni, 0 transakcji w GA4, baseline {purchases_per_day_b14:n1}/dzień. Zanim zmienisz stawki, sprawdź czy to nie tracking albo landing."
+    evidence:
+      - {label: "Koszt 3 dni", col: cost_3, unit: pln, source: Ads}
+      - {label: "Transakcje GA4 3 dni", col: purchases_3, unit: int, baseline: purchases_b14, source: GA4}
+      - {label: "Sesje 3 dni", col: sessions_3, unit: int, source: GA4}
+      - {label: "Dni bez transakcji", col: days_without_purchase, unit: int, source: GA4}
+    action:
+      steps:
+        - "Otwórz landing kampanii i sprawdź, czy strona działa i ma produkty."
+        - "Sprawdź w GA4 → Konwersje, czy zdarzenie purchase w ogóle wpływa dziś."
+        - "Jeśli oba działają: obniż budżet kampanii o 50% do wyjaśnienia i zgłoś do lead'a."
+      deep_link: campaign
+    cooldown_days: 3
+    verify_after_days: 7
+    verify: {metric: purchases_per_day_w, direction: up}
+
+  - id: REC-KOSZT-02
+    name: ROAS poniżej break-even kategorii
+    category: KOSZT
+    level: campaign
+    window_days: 7
+    severity: high
+    enabled: true
+    params: {min_cost_w: 1000}
+    min_sample: {clicks_w: 100}
+    condition: "roas_ga_w < break_even_roas and cost_w > @min_cost_w and has_ga4_match and not is_brand and purchases_w > 0"
+    value: "(break_even_roas - roas_ga_w) * cost_per_day_w / break_even_roas"
+    title: "ROAS {roas_ga_w:n1} poniżej break-even {break_even_roas:n1} (marża {margin:pct})"
+    summary: "{campaign_name} wydaje {cost_per_day_w:pln}/dzień przy ROAS GA4 {roas_ga_w:n1}; przy marży {margin:pct} kategorii kampania zarabia dopiero od ROAS {break_even_roas:n1}."
+    evidence:
+      - {label: "ROAS GA4 7 dni", col: roas_ga_w, unit: n1, baseline: roas_ga_b14, source: GA4/Ads}
+      - {label: "Break-even ROAS", col: break_even_roas, unit: n1, source: konfiguracja}
+      - {label: "Koszt / dzień", col: cost_per_day_w, unit: pln, source: Ads}
+      - {label: "Przychód / dzień", col: revenue_per_day_w, unit: pln, source: GA4}
+    action:
+      steps:
+        - "Podnieś tROAS o 10–15% albo obniż budżet dzienny o 20%."
+        - "Sprawdź raport produktów / search terms tej kampanii — wyklucz pozycje bez transakcji."
+      deep_link: campaign
+    cooldown_days: 7
+    verify_after_days: 7
+    verify: {metric: roas_ga_w, direction: up}
+
+  - id: REC-KOSZT-03
+    name: CPA powyżej 150% celu
+    category: KOSZT
+    level: campaign
+    window_days: 7
+    severity: high
+    enabled: true
+    params: {cpa_multiplier: 1.5, min_cost_w: 1000}
+    min_sample: {clicks_w: 100}
+    condition: "cpa_ga_w > @cpa_multiplier * target_cpa_account and cost_w > @min_cost_w and purchases_w > 0 and not is_brand"
+    value: "(cpa_ga_w - target_cpa_account) * purchases_per_day_w"
+    title: "CPA {cpa_ga_w:pln} vs cel {target_cpa_account:pln}"
+    summary: "{campaign_name}: koszt transakcji GA4 {cpa_ga_w:pln} przy celu konta {target_cpa_account:pln}; {purchases_per_day_w:n1} transakcji dziennie."
+    evidence:
+      - {label: "CPA GA4 7 dni", col: cpa_ga_w, unit: pln, baseline: cpa_ga_b14, source: GA4/Ads}
+      - {label: "Cel CPA konta", col: target_cpa_account, unit: pln, source: konfiguracja}
+      - {label: "Transakcje / dzień", col: purchases_per_day_w, unit: n1, source: GA4}
+    action:
+      steps:
+        - "Przejrzyj search terms z ostatnich 14 dni, wyklucz frazy bez transakcji."
+        - "Sprawdź audytorie / sygnały — zawęź, jeśli kampania wychodzi poza intencję zakupową."
+      deep_link: campaign
+    cooldown_days: 7
+    verify_after_days: 7
+    verify: {metric: cpa_ga_w, direction: down}
+
+  - id: REC-KOSZT-04
+    name: Skok kosztu bez wzrostu przychodu
+    category: KOSZT
+    level: campaign
+    window_days: 7
+    severity: medium
+    enabled: true
+    params: {cost_jump: 0.4, revenue_jump: 0.2, min_cost_3d: 600}
+    min_sample: {cost_b14: 1}
+    condition: "cost_change_vs_b14 > @cost_jump and revenue_change_vs_b14 < @revenue_jump and cost_3 > @min_cost_3d"
+    value: "cost_per_day_3 - cost_per_day_b14"
+    title: "Koszt +{cost_change_vs_b14:pct} vs baseline, przychód {revenue_change_vs_b14:pct}"
+    summary: "{campaign_name} wydaje {cost_per_day_3:pln}/dzień (baseline {cost_per_day_b14:pln}), a przychód GA4 nie rośnie. Sprawdź historię zmian z ostatnich 3 dni."
+    evidence:
+      - {label: "Koszt / dzień (3 dni)", col: cost_per_day_3, unit: pln, baseline: cost_per_day_b14, source: Ads}
+      - {label: "Przychód / dzień (3 dni)", col: revenue_per_day_3, unit: pln, baseline: revenue_per_day_b14, source: GA4}
+    action:
+      steps:
+        - "Otwórz historię zmian kampanii (ostatnie 3 dni): budżet, stawki, cele."
+        - "Cofnij zmianę, jeśli nie ma uzasadnienia (promocja, premiera)."
+      deep_link: campaign
+    cooldown_days: 5
+    verify_after_days: 7
+    verify: {metric: cost_per_day_w, direction: down}
+
+  - id: REC-KOSZT-05
+    name: Budżet miesięczny na kursie do przekroczenia
+    category: KOSZT
+    level: account
+    window_days: 7
+    severity: medium
+    enabled: true
+    params: {overrun: 0.10}
+    condition: "monthly_budget > 0 and budget_overrun_pct > @overrun"
+    value: "(cost_forecast_month - monthly_budget) / (days_in_month - days_elapsed + 1)"
+    title: "Prognoza miesiąca {cost_forecast_month:pln} vs budżet {monthly_budget:pln}"
+    summary: "Konto wydało {cost_mtd:pln} w {days_elapsed:int} dni; przy tym tempie miesiąc zamknie się {budget_overrun_pct:pct} ponad budżetem."
+    evidence:
+      - {label: "Koszt MTD", col: cost_mtd, unit: pln, source: Ads}
+      - {label: "Prognoza miesiąca", col: cost_forecast_month, unit: pln, source: pochodna}
+      - {label: "Budżet miesięczny", col: monthly_budget, unit: pln, source: konfiguracja}
+    action:
+      steps:
+        - "Przytnij budżety 5 kampanii z najniższym ROAS GA4 (lista w karcie Historii konta)."
+      deep_link: account
+    cooldown_days: 3
+    verify_after_days: 7
+    verify: {metric: budget_overrun_pct, direction: down}
+
+  # ============================================================== STRATEGIA
+  - id: REC-STRAT-01
+    name: Rentowna kampania ograniczona budżetem
+    category: STRAT
+    level: campaign
+    window_days: 7
+    severity: high
+    enabled: true
+    params: {lost_is_budget_min: 0.30, roas_margin_over_be: 1.2}
+    min_sample: {clicks_w: 100}
+    condition: "lost_is_budget > @lost_is_budget_min and roas_ga_w > @roas_margin_over_be * break_even_roas and campaign_type == 'SEARCH' and not is_brand"
+    value: "revenue_per_day_w * lost_is_budget / (1 - lost_is_budget) * margin"
+    title: "Traci {lost_is_budget:pct} wyświetleń przez budżet przy ROAS {roas_ga_w:n1}"
+    summary: "{campaign_name} jest rentowna (ROAS {roas_ga_w:n1} vs break-even {break_even_roas:n1}) i ograniczona budżetem — podniesienie budżetu o 20–30% to dodatkowy przychód bez zmiany strategii."
+    evidence:
+      - {label: "Utracony IS (budżet)", col: lost_is_budget, unit: pct, source: Ads}
+      - {label: "ROAS GA4 7 dni", col: roas_ga_w, unit: n1, source: GA4/Ads}
+      - {label: "Przychód / dzień", col: revenue_per_day_w, unit: pln, source: GA4}
+      - {label: "Budżet dzienny", col: budget, unit: pln, source: Ads}
+    action:
+      steps:
+        - "Podnieś budżet dzienny o 20–30% i obserwuj ROAS przez 7 dni."
+      deep_link: campaign
+    cooldown_days: 7
+    verify_after_days: 7
+    verify: {metric: lost_is_budget, direction: down}
+
+  - id: REC-STRAT-02
+    name: Utracony udział przez ranking
+    category: STRAT
+    level: campaign
+    window_days: 7
+    severity: medium
+    enabled: true
+    params: {lost_is_rank_min: 0.40}
+    min_sample: {clicks_w: 100}
+    condition: "lost_is_rank > @lost_is_rank_min and campaign_type == 'SEARCH' and roas_ga_w > break_even_roas and not is_brand"
+    value: "revenue_per_day_w * lost_is_rank / (1 - lost_is_rank) * margin * 0.5"
+    title: "Traci {lost_is_rank:pct} wyświetleń przez ranking"
+    summary: "{campaign_name} przegrywa aukcje mimo rentowności (ROAS {roas_ga_w:n1}). Sprawdź jakość reklam i podnieś cel o 10–15%."
+    evidence:
+      - {label: "Utracony IS (ranking)", col: lost_is_rank, unit: pct, source: Ads}
+      - {label: "ROAS GA4 7 dni", col: roas_ga_w, unit: n1, source: GA4/Ads}
+    action:
+      steps:
+        - "Obniż tROAS / podnieś tCPA o 10–15% (więcej aukcji) lub przełącz na Maximize conversions z limitem."
+        - "Sprawdź wynik jakości słów w tej kampanii (karta REC-KW-03, jeśli jest)."
+      deep_link: campaign
+    cooldown_days: 7
+    verify_after_days: 7
+    verify: {metric: lost_is_rank, direction: down}
+
+  - id: REC-STRAT-03
+    name: tROAS nieosiągalny — kampania dławi wydatek
+    category: STRAT
+    level: campaign
+    window_days: 7
+    severity: medium
+    enabled: true
+    params: {troas_over_real: 1.3, budget_utilisation_max: 0.6}
+    min_sample: {clicks_w: 100}
+    condition: "target_roas > @troas_over_real * roas_ga_28 and roas_ga_28 >= break_even_roas and cost_per_day_w < @budget_utilisation_max * budget and campaign_type in ['SEARCH', 'PERFORMANCE_MAX']"
+    value: "(budget - cost_per_day_w) * 0.3"
+    derived: {roas_ga_28_x110: "roas_ga_28 * 1.1"}
+    title: "tROAS {target_roas:n1} vs realny ROAS 28 dni {roas_ga_28:n1}"
+    summary: "{campaign_name} wykorzystuje {cost_per_day_w:pln} z {budget:pln} budżetu dziennego — cel {target_roas:n1} jest ponad 30% wyżej niż realny ROAS, więc system ogranicza stawki."
+    evidence:
+      - {label: "tROAS", col: target_roas, unit: n1, source: Ads}
+      - {label: "ROAS GA4 28 dni", col: roas_ga_28, unit: n1, source: GA4/Ads}
+      - {label: "Wykorzystanie budżetu", col: cost_per_day_w, unit: pln, baseline: budget, source: Ads}
+    action:
+      steps:
+        - "Obniż tROAS do ~110% realnego ROAS ({roas_ga_28:n1} → cel ok. {roas_ga_28_x110:n1}); podnoś stopniowo co 7 dni."
+      deep_link: campaign
+    cooldown_days: 7
+    verify_after_days: 7
+    verify: {metric: cost_per_day_w, direction: up}
+
+  - id: REC-STRAT-04
+    name: Smart Bidding bez wystarczającej liczby konwersji
+    category: STRAT
+    level: campaign
+    window_days: 7
+    severity: low
+    enabled: true
+    params: {min_conversions_28: 30, min_cost_28: 500}
+    condition: "conversions_28 < @min_conversions_28 and cost_28 > @min_cost_28 and bidding_strategy in ['TARGET_ROAS', 'TARGET_CPA', 'MAXIMIZE_CONVERSIONS', 'MAXIMIZE_CONVERSION_VALUE']"
+    value: "cost_per_day_w * 0.15"
+    title: "{conversions_28:int} konwersji w 28 dni — za mało dla Smart Bidding"
+    summary: "{campaign_name} ma {conversions_28:int} konwersji Ads w 28 dni przy strategii {bidding_strategy}; algorytm nie ma na czym się uczyć."
+    evidence:
+      - {label: "Konwersje Ads 28 dni", col: conversions_28, unit: int, source: Ads}
+      - {label: "Koszt 28 dni", col: cost_28, unit: pln, source: Ads}
+      - {label: "Strategia", col: bidding_strategy, unit: text, source: Ads}
+    action:
+      steps:
+        - "Połącz z pokrewną kampanią (wspólny wolumen konwersji) albo przełącz na Maximize clicks z limitem CPC."
+      deep_link: campaign
+    cooldown_days: 14
+    verify_after_days: 14
+    verify: {metric: conversions_28, direction: up}
+
+  - id: REC-STRAT-05
+    name: Brand z udziałem w wyświetleniach poniżej 90%
+    category: STRAT
+    level: campaign
+    window_days: 7
+    severity: high
+    enabled: true
+    params: {brand_is_min: 0.90}
+    condition: "is_brand and search_is < @brand_is_min and campaign_type == 'SEARCH'"
+    value: "revenue_per_day_w * (0.9 - search_is) / search_is * margin"
+    title: "Brand ma tylko {search_is:pct} udziału w wyświetleniach"
+    summary: "{campaign_name}: udział {search_is:pct}, utracony przez budżet {lost_is_budget:pct}, przez ranking {lost_is_rank:pct}. Ktoś może licytować na markę."
+    evidence:
+      - {label: "Udział w wyświetleniach", col: search_is, unit: pct, source: Ads}
+      - {label: "Utracony IS (budżet)", col: lost_is_budget, unit: pct, source: Ads}
+      - {label: "Utracony IS (ranking)", col: lost_is_rank, unit: pct, source: Ads}
+    action:
+      steps:
+        - "Sprawdź Auction insights, kto pojawia się na frazach brandowych."
+        - "Podnieś budżet / stawki brandowe do udziału ≥ 90%."
+      deep_link: campaign
+    cooldown_days: 7
+    verify_after_days: 7
+    verify: {metric: search_is, direction: up}
+
+  # ============================================================== CONTENT
+  - id: REC-CONT-01
+    name: Słaba siła reklamy w drogiej grupie
+    category: CONT
+    level: adgroup
+    window_days: 7
+    severity: medium
+    enabled: true
+    params: {min_cost_per_day: 200}
+    condition: "ad_strength in ['POOR', 'AVERAGE'] and cost_per_day_w > @min_cost_per_day and status == 'ENABLED'"
+    value: "cost_per_day_w * 0.15"
+    title: "Siła reklamy {ad_strength}, {headlines_count:int}/15 nagłówków"
+    summary: "{ad_group_name} ({campaign_name}) wydaje {cost_per_day_w:pln}/dzień z RSA ocenioną {ad_strength}: {headlines_count:int} nagłówków i {descriptions_count:int} opisów. CTR {ctr_w:pct} vs mediana kampanii {ctr_campaign_median:pct}."
+    evidence:
+      - {label: "Siła reklamy", col: ad_strength, unit: text, source: Ads}
+      - {label: "Nagłówki / opisy", col: headlines_count, unit: int, baseline: descriptions_count, source: Ads}
+      - {label: "CTR 7 dni", col: ctr_w, unit: pct, baseline: ctr_campaign_median, source: Ads}
+      - {label: "Koszt / dzień", col: cost_per_day_w, unit: pln, source: Ads}
+    action:
+      steps:
+        - "Uzupełnij RSA do 15 nagłówków i 4 opisów; użyj propozycji poniżej jako punktu startu."
+        - "Przypnij maks. 1 nagłówek (brand) — reszta bez przypięć."
+      deep_link: adgroup
+      llm_suggest: rsa_headlines
+    cooldown_days: 14
+    verify_after_days: 14
+    verify: {metric: ctr_w, direction: up}
+
+  - id: REC-CONT-02
+    name: CTR grupy poniżej połowy mediany kampanii
+    category: CONT
+    level: adgroup
+    window_days: 7
+    severity: medium
+    enabled: true
+    params: {ctr_ratio_max: 0.5, min_impressions_per_day: 1000}
+    condition: "ctr_ratio_to_campaign < @ctr_ratio_max and impressions_per_day_w >= @min_impressions_per_day and status == 'ENABLED'"
+    value: "cost_per_day_w * 0.15"
+    title: "CTR {ctr_w:pct} vs mediana kampanii {ctr_campaign_median:pct}"
+    summary: "{ad_group_name} ({campaign_name}) ma CTR dwa razy niższy niż reszta kampanii przy {impressions_per_day_w:int} wyświetleń dziennie."
+    evidence:
+      - {label: "CTR 7 dni", col: ctr_w, unit: pct, baseline: ctr_campaign_median, source: Ads}
+      - {label: "Wyświetlenia / dzień", col: impressions_per_day_w, unit: int, source: Ads}
+    action:
+      steps:
+        - "Sprawdź dopasowanie słów kluczowych grupy do nagłówków; przepisz reklamy pod intencję."
+      deep_link: adgroup
+      llm_suggest: rsa_headlines
+    cooldown_days: 14
+    verify_after_days: 14
+    verify: {metric: ctr_w, direction: up}
+
+  - id: REC-CONT-03
+    name: Zasób PMax z oceną Niska przez 14 dni
+    category: CONT
+    level: adgroup
+    window_days: 14
+    severity: low
+    enabled: false
+    note: "Wymaga raportu zasobów (asset report) z Google Ads API — niedostępny w eksporcie CSV grup reklam."
+    condition: "False"
+    value: "0"
+    title: "Zasób z oceną Niska"
+    summary: ""
+    evidence: []
+    action: {steps: ["Podmień zasób."], deep_link: adgroup}
+    cooldown_days: 14
+    verify_after_days: 14
+    verify: {metric: ctr_w, direction: up}
+
+  - id: REC-CONT-04
+    name: Reklama odrzucona lub ograniczona
+    category: CONT
+    level: adgroup
+    window_days: 7
+    severity: critical
+    enabled: true
+    params: {}
+    condition: "ad_policy_status in ['DISAPPROVED', 'LIMITED'] and status == 'ENABLED'"
+    value: "cost_b14 / 14"
+    title: "Reklama {ad_policy_status} w aktywnej grupie"
+    summary: "{ad_group_name} ({campaign_name}) ma reklamę ze statusem {ad_policy_status}; grupa wydawała {cost_b14:pln} w 14 dni, dziś praktycznie nie emituje."
+    evidence:
+      - {label: "Status zasad", col: ad_policy_status, unit: text, source: Ads}
+      - {label: "Koszt baseline 14 dni", col: cost_b14, unit: pln, source: Ads}
+      - {label: "Koszt 7 dni", col: cost_w, unit: pln, source: Ads}
+    action:
+      steps:
+        - "Otwórz reklamę, przeczytaj powód odrzucenia, popraw treść lub złóż odwołanie."
+      deep_link: adgroup
+    cooldown_days: 2
+    verify_after_days: 3
+    verify: {metric: cost_per_day_w, direction: up}
+
+  - id: REC-CONT-05
+    name: Brak rozszerzeń w kampanii non-brand
+    category: CONT
+    level: campaign
+    window_days: 7
+    severity: low
+    enabled: false
+    note: "Wymaga raportu rozszerzeń / zasobów kampanii z API."
+    condition: "False"
+    value: "0"
+    title: "Brak rozszerzeń"
+    summary: ""
+    evidence: []
+    action: {steps: ["Dodaj rozszerzenia."], deep_link: campaign}
+    cooldown_days: 30
+    verify_after_days: 14
+    verify: {metric: ctr_w, direction: up}
+
+  # ============================================================== SŁOWA KLUCZOWE
+  - id: REC-KW-01
+    name: Wyszukiwane hasła bez konwersji
+    category: KW
+    level: search_term
+    window_days: 14
+    severity: high
+    enabled: true
+    params: {min_cost_14d: 150}
+    condition: "cost_w > @min_cost_14d and conversions_w == 0 and not is_keyword and not is_brand"
+    value: "cost_w / 14"
+    title: "„{search_term}” — {cost_w:pln} w 14 dni, 0 konwersji"
+    summary: "Hasło „{search_term}” w {campaign_name} kosztuje {cost_per_day_w:pln}/dzień bez żadnej konwersji (Ads). Dodaj jako wykluczające."
+    evidence:
+      - {label: "Koszt 14 dni", col: cost_w, unit: pln, source: Ads}
+      - {label: "Kliknięcia 14 dni", col: clicks_w, unit: int, source: Ads}
+      - {label: "Konwersje 14 dni", col: conversions_w, unit: int, source: Ads}
+    action:
+      steps:
+        - "Dodaj hasło jako wykluczające słowo kluczowe na poziomie kampanii (dopasowanie do wyrażenia)."
+      deep_link: search_terms
+      copy_items: ["search_term"]
+    cooldown_days: 30
+    verify_after_days: 7
+    verify: {metric: cost_w, direction: down}
+    group_by: campaign_id
+    group_title: "Hasła bez konwersji do wykluczenia: {n:int} — {value_total:pln}/dzień"
+
+  - id: REC-KW-02
+    name: Konwertujące hasło nieobecne jako słowo kluczowe
+    category: KW
+    level: search_term
+    window_days: 14
+    severity: medium
+    enabled: true
+    params: {min_conversions_14d: 3}
+    condition: "conversions_w >= @min_conversions_14d and not is_keyword and not is_brand"
+    value: "conv_value_w / 14 * 0.2"
+    title: "„{search_term}” konwertuje ({conversions_w:int}×), a nie jest słowem kluczowym"
+    summary: "Hasło „{search_term}” dało {conversions_w:int} konwersji za {conv_value_w:pln} w 14 dni w {campaign_name}. Dodaj jako exact w dedykowanej grupie, żeby kontrolować stawkę i reklamę."
+    evidence:
+      - {label: "Konwersje 14 dni", col: conversions_w, unit: int, source: Ads}
+      - {label: "Wartość konwersji", col: conv_value_w, unit: pln, source: Ads}
+      - {label: "Koszt 14 dni", col: cost_w, unit: pln, source: Ads}
+    action:
+      steps:
+        - "Dodaj słowo kluczowe [{search_term}] (exact) w grupie z dopasowaną reklamą."
+      deep_link: search_terms
+      copy_items: ["search_term"]
+    cooldown_days: 30
+    verify_after_days: 14
+    verify: {metric: conversions_w, direction: up}
+    group_by: campaign_id
+    group_title: "Hasła konwertujące do dodania jako słowa kluczowe: {n:int}"
+
+  - id: REC-KW-03
+    name: Niski wynik jakości w drogim słowie
+    category: KW
+    level: keyword
+    window_days: 7
+    severity: medium
+    enabled: true
+    params: {qs_max: 4, min_cost_per_day: 100}
+    condition: "quality_score <= @qs_max and cost_per_day_w > @min_cost_per_day"
+    value: "cost_per_day_w * (1 - quality_score / 7) * 0.3"
+    title: "Słowo „{keyword}” z QS {quality_score:int}"
+    summary: "„{keyword}” ({campaign_name}) kosztuje {cost_per_day_w:pln}/dzień przy wyniku jakości {quality_score:int}/10 — przepłacasz za każde kliknięcie."
+    evidence:
+      - {label: "Wynik jakości", col: quality_score, unit: int, source: Ads}
+      - {label: "Koszt / dzień", col: cost_per_day_w, unit: pln, source: Ads}
+      - {label: "Konwersje 7 dni", col: conversions_w, unit: int, source: Ads}
+    action:
+      steps:
+        - "Sprawdź składowe QS (trafność reklamy, landing, CTR); przenieś słowo do osobnej grupy z dopasowaną reklamą i landingiem."
+      deep_link: keywords
+    cooldown_days: 14
+    verify_after_days: 14
+    verify: {metric: quality_score, direction: up}
+
+  - id: REC-KW-04
+    name: Hasła z markami konkurencji / niesprzedawanymi
+    category: KW
+    level: search_term
+    window_days: 14
+    severity: low
+    enabled: true
+    params: {min_cost_14d: 50}
+    condition: "is_excluded_brand and cost_w > @min_cost_14d"
+    value: "cost_w / 14"
+    title: "„{search_term}” — marka z listy wykluczeń"
+    summary: "Hasło „{search_term}” ({campaign_name}) zawiera markę z listy wykluczeń konta i kosztowało {cost_w:pln} w 14 dni."
+    evidence:
+      - {label: "Koszt 14 dni", col: cost_w, unit: pln, source: Ads}
+      - {label: "Konwersje 14 dni", col: conversions_w, unit: int, source: Ads}
+    action:
+      steps:
+        - "Dodaj do wspólnej listy wykluczeń konta."
+      deep_link: search_terms
+      copy_items: ["search_term"]
+    cooldown_days: 60
+    verify_after_days: 7
+    verify: {metric: cost_w, direction: down}
+    group_by: account
+    group_title: "Hasła z markami do wykluczenia: {n:int}"
+
+  # ============================================================== LANDING I KONWERSJA
+  - id: REC-LAND-01
+    name: Odrzucenia landingu wysokie lub skok
+    category: LAND
+    level: landing
+    window_days: 7
+    severity: high
+    enabled: true
+    params: {bounce_max: 0.75, bounce_jump_min: 0.20, min_cost_per_day: 300}
+    min_sample: {sessions_w: 200}
+    condition: "(bounce_rate_w > @bounce_max or bounce_jump > @bounce_jump_min) and cost_per_day_w > @min_cost_per_day"
+    value: "cost_per_day_w * bounce_rate_w * 0.5"
+    title: "Odrzucenia {bounce_rate_w:pct} (baseline {bounce_rate_b14:pct}) na {landing_page}"
+    summary: "Landing {landing_page} ({campaign_name}) ma {bounce_rate_w:pct} odrzuceń przy ~{cost_per_day_w:pln}/dzień alokowanego kosztu. Skok vs baseline {bounce_jump:pct} wskazuje na problem ze stroną."
+    evidence:
+      - {label: "Odrzucenia 7 dni", col: bounce_rate_w, unit: pct, baseline: bounce_rate_b14, source: GA4}
+      - {label: "Sesje 7 dni", col: sessions_w, unit: int, source: GA4}
+      - {label: "Transakcje 7 dni", col: purchases_w, unit: int, baseline: purchases_b14, source: GA4}
+      - {label: "Koszt alokowany / dzień", col: cost_per_day_w, unit: pln, source: Ads (alokacja)}
+    action:
+      steps:
+        - "Otwórz landing na mobile i desktop: błąd, brak produktów, wolne ładowanie, zmiana szablonu?"
+        - "Jeśli strona nie działa: zmień final URL grupy na działający listing lub wstrzymaj grupę."
+      deep_link: landing
+    cooldown_days: 3
+    verify_after_days: 7
+    verify: {metric: bounce_rate_w, direction: down}
+
+  - id: REC-LAND-02
+    name: Koszyk działa, zakup nie
+    category: LAND
+    level: landing
+    window_days: 7
+    severity: high
+    enabled: true
+    params: {atc_ok: 0.9, purchase_drop: 0.5, min_atc: 50}
+    condition: "atc_rate_w >= @atc_ok * atc_rate_b14 and purchase_per_atc_w < @purchase_drop * purchase_per_atc_b14 and add_to_cart_w > @min_atc"
+    value: "(purchase_per_atc_b14 - purchase_per_atc_w) * add_to_cart_w / 7 * revenue_b14 / purchases_b14"
+    title: "Zakup/koszyk {purchase_per_atc_w:pct} vs baseline {purchase_per_atc_b14:pct}"
+    summary: "Na {landing_page} ({campaign_name}) dodania do koszyka są normalne, ale zakupy spadły o ponad połowę — problem w koszyku, checkout lub cenie, nie w kampanii."
+    evidence:
+      - {label: "Zakup / koszyk", col: purchase_per_atc_w, unit: pct, baseline: purchase_per_atc_b14, source: GA4}
+      - {label: "Koszyk / sesja", col: atc_rate_w, unit: pct, baseline: atc_rate_b14, source: GA4}
+    action:
+      steps:
+        - "Eskaluj do e-commerce / IT: przejdź ścieżkę zakupu dla produktu z tego landingu. Kampanii nie zmieniaj."
+      deep_link: landing
+    cooldown_days: 3
+    verify_after_days: 7
+    verify: {metric: purchase_per_atc_w, direction: up}
+
+  - id: REC-LAND-03
+    name: Landing bez wyświetleń produktów
+    category: LAND
+    level: landing
+    window_days: 7
+    severity: critical
+    enabled: true
+    params: {min_sessions: 100, min_cost_per_day: 100}
+    condition: "item_views_w == 0 and sessions_w > @min_sessions and cost_per_day_w > @min_cost_per_day"
+    value: "cost_per_day_w"
+    title: "{sessions_w:int} sesji, 0 wyświetleń produktów na {landing_page}"
+    summary: "Landing {landing_page} ({campaign_name}) przyjmuje ruch, ale GA4 nie widzi żadnego produktu — pusta kategoria, 404 lub brak stocku."
+    evidence:
+      - {label: "Sesje 7 dni", col: sessions_w, unit: int, source: GA4}
+      - {label: "Wyświetlenia produktów", col: item_views_w, unit: int, source: GA4}
+      - {label: "Koszt alokowany / dzień", col: cost_per_day_w, unit: pln, source: Ads (alokacja)}
+    action:
+      steps:
+        - "Zmień final URL na działający listing albo wstrzymaj grupę do powrotu stocku."
+      deep_link: landing
+    cooldown_days: 2
+    verify_after_days: 3
+    verify: {metric: item_views_w, direction: up}
+
+  - id: REC-LAND-04
+    name: Mobile konwertuje dwa razy gorzej
+    category: LAND
+    level: device
+    window_days: 7
+    severity: medium
+    enabled: true
+    params: {mobile_share_min: 0.6, cr_ratio_max: 0.5, min_mobile_sessions: 300}
+    condition: "mobile_share > @mobile_share_min and cr_mobile_ratio < @cr_ratio_max and sessions_mobile > @min_mobile_sessions"
+    value: "cost_mobile_per_day_w * (1 - cr_mobile_ratio) * 0.3"
+    title: "CR mobile {cr_mobile:pct} vs desktop {cr_desktop:pct} przy {mobile_share:pct} ruchu z mobile"
+    summary: "{campaign_name}: większość ruchu to mobile, a konwersja mobile to {cr_mobile_ratio:pct} desktopowej. Sprawdź landing na telefonie zanim obniżysz stawki urządzeń."
+    evidence:
+      - {label: "CR mobile", col: cr_mobile, unit: pct, baseline: cr_desktop, source: GA4}
+      - {label: "Udział mobile w sesjach", col: mobile_share, unit: pct, source: GA4}
+      - {label: "Koszt mobile / dzień", col: cost_mobile_per_day_w, unit: pln, source: Ads (alokacja)}
+    action:
+      steps:
+        - "Przejdź landing na telefonie (szybkość, przyciski, formularz)."
+        - "Jeśli strona jest OK: korekta stawek mobile −20–30% w kampanii."
+      deep_link: campaign
+    cooldown_days: 14
+    verify_after_days: 14
+    verify: {metric: cr_mobile_ratio, direction: up}
+
+  # ============================================================== FEED I PRODUKTY
+  - id: REC-FEED-01
+    name: Produkt bez konwersji w nierentownej kampanii
+    category: FEED
+    level: product
+    window_days: 7
+    severity: medium
+    enabled: true
+    params: {min_cost_7d: 100}
+    condition: "cost_w > @min_cost_7d and conversions_w == 0 and campaign_roas_ga_w < break_even_roas"
+    value: "cost_w / 7"
+    title: "{product_title} — {cost_w:pln} w 7 dni, 0 konwersji"
+    summary: "Produkt {item_id} ({product_title}) w {campaign_name} wydał {cost_w:pln} bez konwersji, a cała kampania jest poniżej break-even."
+    evidence:
+      - {label: "Koszt 7 dni", col: cost_w, unit: pln, source: Ads}
+      - {label: "Kliknięcia 7 dni", col: clicks_w, unit: int, source: Ads}
+      - {label: "ROAS kampanii GA4", col: campaign_roas_ga_w, unit: n1, baseline: break_even_roas, source: GA4/Ads}
+    action:
+      steps:
+        - "Wyklucz produkt z listing group lub przenieś do grupy o niższym priorytecie."
+      deep_link: products
+      copy_items: ["item_id"]
+    cooldown_days: 14
+    verify_after_days: 7
+    verify: {metric: cost_w, direction: down}
+    group_by: campaign_id
+    group_title: "Produkty bez konwersji w {campaign_name}: {n:int}"
+
+  - id: REC-FEED-02
+    name: Produkt-lider wydatku niedostępny lub odrzucony
+    category: FEED
+    level: product
+    window_days: 7
+    severity: critical
+    enabled: true
+    params: {share_min: 0.2}
+    condition: "share_of_campaign_cost > @share_min and (availability == 'out_of_stock' or product_status == 'disapproved')"
+    value: "cost_per_day_w"
+    title: "{product_title} ({share_of_campaign_cost:pct} wydatku kampanii) jest {availability}"
+    summary: "Produkt {item_id} generuje {share_of_campaign_cost:pct} kosztu {campaign_name}, a jego status to {availability} / {product_status}. Kampania przerzuci budżet na słabsze produkty."
+    evidence:
+      - {label: "Udział w koszcie kampanii", col: share_of_campaign_cost, unit: pct, source: Ads}
+      - {label: "Dostępność", col: availability, unit: text, source: feed}
+      - {label: "Koszt / dzień", col: cost_per_day_w, unit: pln, source: Ads}
+    action:
+      steps:
+        - "Sprawdź feed w Merchant Center; usuń produkt z kampanii do powrotu stocku lub napraw odrzucenie."
+      deep_link: products
+      copy_items: ["item_id"]
+    cooldown_days: 2
+    verify_after_days: 3
+    verify: {metric: share_of_campaign_cost, direction: down}
+
+  - id: REC-FEED-03
+    name: Najlepiej konwertujące produkty prawie nie emitują
+    category: FEED
+    level: product
+    window_days: 7
+    severity: medium
+    enabled: true
+    params: {impression_share_max: 0.05, min_clicks: 30}
+    condition: "cr_w >= cr_top_decile and impression_share_in_campaign < @impression_share_max and clicks_w > @min_clicks"
+    value: "conv_value_w / 7 * 0.3"
+    title: "{product_title} — CR {cr_w:pct}, tylko {impression_share_in_campaign:pct} wyświetleń"
+    summary: "Produkt {item_id} ma konwersję w górnych 10% kampanii {campaign_name}, a dostaje {impression_share_in_campaign:pct} wyświetleń. Wydziel go do osobnej grupy zasobów."
+    evidence:
+      - {label: "CR (konw./klik)", col: cr_w, unit: pct, baseline: cr_top_decile, source: Ads}
+      - {label: "Udział w wyświetleniach kampanii", col: impression_share_in_campaign, unit: pct, source: Ads}
+      - {label: "Wartość konwersji 7 dni", col: conv_value_w, unit: pln, source: Ads}
+    action:
+      steps:
+        - "Utwórz osobną grupę zasobów / kampanię z tym produktem i wyższym tROAS lub budżetem."
+      deep_link: products
+      copy_items: ["item_id"]
+    cooldown_days: 14
+    verify_after_days: 14
+    verify: {metric: impression_share_in_campaign, direction: up}
+
+  # ============================================================== TRACKING
+  - id: REC-TRK-01
+    name: Kampania bez dopasowania w GA4
+    category: TRK
+    level: campaign
+    window_days: 7
+    severity: critical
+    enabled: true
+    params: {min_cost_28: 200}
+    condition: "cost_28 > @min_cost_28 and not has_ga4_match and status == 'ENABLED'"
+    value: "cost_per_day_w"
+    title: "{cost_28:pln} w 28 dni, 0 sesji w GA4"
+    summary: "{campaign_name} ma koszt w Google Ads, ale GA4 nie widzi żadnej sesji z tym campaign_id. Decyzje o tej kampanii są podejmowane bez danych — sprawdź auto-tagowanie i UTM."
+    evidence:
+      - {label: "Koszt 28 dni", col: cost_28, unit: pln, source: Ads}
+      - {label: "Kliknięcia 28 dni", col: clicks_28, unit: int, source: Ads}
+      - {label: "Sesje GA4 28 dni", col: sessions_28, unit: int, source: GA4}
+    action:
+      steps:
+        - "Sprawdź, czy kampania ma ręczne UTM-y nadpisujące gclid, i czy final URL nie przekierowuje z utratą parametrów."
+        - "Jeśli to nowa kampania (< 2 dni), odłóż kartę na 2 dni."
+      deep_link: campaign
+    cooldown_days: 3
+    verify_after_days: 3
+    verify: {metric: sessions_w, direction: up}
+
+  - id: REC-TRK-02
+    name: Rozbieżność konwersji Ads vs GA4
+    category: TRK
+    level: campaign
+    window_days: 7
+    severity: high
+    enabled: true
+    params: {gap_max: 0.30, min_purchases_3d: 20}
+    condition: "(conv_gap_3 > @gap_max or conv_gap_3 < -@gap_max) and purchases_3 > @min_purchases_3d"
+    value: "cost_per_day_w * 0.1"
+    title: "Konwersje Ads różnią się od GA4 o {conv_gap_3:pct}"
+    summary: "{campaign_name}: Google Ads raportuje {conversions_3:n1} konwersji w 3 dni, GA4 {purchases_3:int} transakcji. Różnica ponad 30% oznacza podwójne liczenie, błąd tagu lub inny model atrybucji."
+    evidence:
+      - {label: "Konwersje Ads 3 dni", col: conversions_3, unit: n1, source: Ads}
+      - {label: "Transakcje GA4 3 dni", col: purchases_3, unit: int, source: GA4}
+      - {label: "Rozbieżność", col: conv_gap_3, unit: pct, source: pochodna}
+    action:
+      steps:
+        - "Sprawdź źródło konwersji w Ads (tag Ads vs import GA4) i okno atrybucji; zgłoś analitykowi."
+      deep_link: campaign
+    cooldown_days: 3
+    verify_after_days: 7
+    verify: {metric: conv_gap_3, direction: down_abs}
+
+  - id: REC-TRK-03
+    name: Spadek sesji z Google Ads przy stabilnym koszcie
+    category: TRK
+    level: account
+    window_days: 7
+    severity: critical
+    enabled: true
+    params: {sessions_drop: -0.5, cost_drop_tolerance: -0.2}
+    condition: "sessions_change_dod < @sessions_drop and cost_change_dod > @cost_drop_tolerance"
+    value: "cost_1"
+    title: "Sesje google/cpc {sessions_change_dod:pct} d/d, koszt {cost_change_dod:pct}"
+    summary: "GA4 widzi o połowę mniej sesji z Google Ads niż wczoraj, a koszt się nie zmienił — awaria tagu, consent mode lub strony. Eskaluj natychmiast."
+    evidence:
+      - {label: "Zmiana sesji d/d", col: sessions_change_dod, unit: pct, source: GA4}
+      - {label: "Zmiana kosztu d/d", col: cost_change_dod, unit: pct, source: Ads}
+      - {label: "Koszt wczoraj", col: cost_1, unit: pln, source: Ads}
+    action:
+      steps:
+        - "Sprawdź GA4 Realtime i tag GTM na stronie; powiadom analityka i IT."
+      deep_link: account
+    cooldown_days: 1
+    verify_after_days: 2
+    verify: {metric: sessions_change_dod, direction: up}

@@ -15,3 +15,21 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: ruff check app tests scripts
       - run: pytest -q
+  perfo-daily:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: perfo-daily
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: pip install -r backend/requirements-dev.txt
+      - run: ruff check backend/app backend/tests
+      - run: cd backend && pytest -q
+      - run: cd frontend && npm ci && npm run build

@@ -1,0 +1,83 @@
+import { useCallback, useEffect, useState } from "react";
+import { api, ApiError, setCsrf, type Account, type User } from "./api";
+import Login from "./views/Login";
+import Today from "./views/Today";
+import History from "./views/History";
+import Rules from "./views/Rules";
+import Data from "./views/Data";
+import Status from "./views/Status";
+import ChangePassword from "./views/ChangePassword";
+
+type View = "today" | "status" | "history" | "rules" | "data";
+
+declare global {
+  interface Window {
+    perfoDesktop?: {
+      version: string; notify: (title: string, body: string) => void; changeServer: () => void;
+      openExternal: (url: string) => void; setBadge: (n: number) => void; getConfig: () => Promise<{ serverUrl: string; version: string }>;
+    };
+  }
+}
+
+export default function App() {
+  const [user, setUser] = useState<User | null | undefined>(undefined);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [account, setAccount] = useState<string>(() => localStorage.getItem("perfo.account") || "");
+  const [view, setView] = useState<View>("today");
+
+  const loadAccounts = useCallback(async () => {
+    const accs = await api.accounts();
+    setAccounts(accs);
+    setAccount((a) => (a && accs.some((x) => x.key === a) ? a : accs[0]?.key || ""));
+  }, []);
+
+  useEffect(() => {
+    api.me().then((u) => { setCsrf(u.csrf_token); setUser(u); loadAccounts(); })
+      .catch(() => setUser(null));
+  }, [loadAccounts]);
+
+  useEffect(() => { if (account) localStorage.setItem("perfo.account", account); }, [account]);
+
+  const onLogin = (u: User) => { setCsrf(u.csrf_token); setUser(u); loadAccounts(); };
+  const onLogout = async () => {
+    try { await api.logout(); } catch (e) { if (!(e instanceof ApiError && e.status === 401)) throw e; }
+    setCsrf(null); setUser(null);
+  };
+
+  if (user === undefined) return <div className="empty">Ładowanie…</div>;
+  if (user === null) return <Login onLogin={onLogin} />;
+  if (user.must_change_password) return <ChangePassword user={user} onDone={(u) => { setCsrf(u.csrf_token); setUser(u); }} />;
+
+  const acc = accounts.find((a) => a.key === account);
+  const canManage = user.role === "lead" || user.role === "admin";
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <span className="brand">Perfo Daily</span>
+        <select value={account} onChange={(e) => setAccount(e.target.value)} style={{ width: 160 }}>
+          {accounts.map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}
+        </select>
+        <nav>
+          <button className={view === "today" ? "active" : ""} onClick={() => setView("today")}>Dziś</button>
+          <button className={view === "status" ? "active" : ""} onClick={() => setView("status")}>Status</button>
+          <button className={view === "history" ? "active" : ""} onClick={() => setView("history")}>Historia</button>
+          <button className={view === "rules" ? "active" : ""} onClick={() => setView("rules")}>Reguły</button>
+          <button className={view === "data" ? "active" : ""} onClick={() => setView("data")}>Dane</button>
+        </nav>
+        <span className="spacer" />
+        <span className="muted small">{user.name} · {user.role}</span>
+        {window.perfoDesktop && <button className="ghost small" onClick={() => window.perfoDesktop!.changeServer()}>Serwer</button>}
+        <button className="ghost" onClick={onLogout}>Wyloguj</button>
+      </header>
+      <main className="main">
+        {!account && <div className="empty">Brak dostępu do żadnego konta — poproś administratora.</div>}
+        {account && view === "today" && <Today account={account} acc={acc} user={user} canManage={canManage} />}
+        {view === "status" && <Status />}
+        {account && view === "history" && <History account={account} user={user} />}
+        {account && view === "rules" && <Rules account={account} canManage={canManage} />}
+        {account && view === "data" && <Data account={account} acc={acc} user={user} canManage={canManage} onChanged={loadAccounts} />}
+      </main>
+    </div>
+  );
+}

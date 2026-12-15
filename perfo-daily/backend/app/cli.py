@@ -1,0 +1,143 @@
+"""CLI: python -m app.cli <komenda>
+
+  create-admin --email x --name "Imię" [--password ...]   tworzy administratora (hasło z promptu, jeśli brak)
+  create-user  --email x --name "Imię" --role specialist|lead|admin [--accounts xkom,neonet]
+  seed-demo [--days 60]                                   dane syntetyczne dla xkom i neonet
+  import --account xkom --source ads_campaign --file raport.csv
+  run [--account xkom] [--date 2026-12-14] [--dry-run]    przeliczenie reguł i publikacja listy
+  verify                                                  weryfikacja kart "Zrobione" po terminie
+  purge-sessions
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import getpass
+import sys
+from pathlib import Path
+
+from sqlalchemy import select
+
+from .db import SessionLocal, init_db
+from .models import ROLES, Account, User
+from .pipeline.accounts import sync_accounts_from_yaml
+from .security import hash_password, purge_expired_sessions, validate_password
+
+
+def _password(args) -> str:
+    pw = getattr(args, "password", None)
+    if not pw:
+        pw = getpass.getpass("Hasło: ")
+        if pw != getpass.getpass("Powtórz hasło: "):
+            sys.exit("Hasła się różnią")
+    validate_password(pw)
+    return pw
+
+
+def cmd_create_user(args, role: str | None = None):
+    role = role or args.role
+    if role not in ROLES:
+        sys.exit(f"Rola musi być jedną z {ROLES}")
+    pw = _password(args)
+    with SessionLocal() as db:
+        if db.scalar(select(User).where(User.email == args.email.lower())):
+            sys.exit("Użytkownik już istnieje")
+        accounts = [a.strip() for a in (getattr(args, "accounts", "") or "").split(",") if a.strip()]
+        u = User(email=args.email.lower(), name=args.name, password_hash=hash_password(pw), role=role, accounts=accounts)
+        db.add(u)
+        db.commit()
+        print(f"Utworzono {role}: {u.email}")
+
+
+def cmd_seed_demo(args):
+    from .pipeline.synthetic import generate
+    run_date = dt.date.today() - dt.timedelta(days=1)
+    with SessionLocal() as db:
+        sync_accounts_from_yaml(db)
+        counts = generate(db, run_date, days=args.days)
+    for k, v in counts.items():
+        print(f"  {k}: {v}")
+    print(f"Dane demo do {run_date}. Teraz: python -m app.cli run")
+
+
+def cmd_import(args):
+    from .pipeline.csv_import import import_csv
+    raw = Path(args.file).read_bytes()
+    with SessionLocal() as db:
+        res = import_csv(db, raw, args.source, args.account, Path(args.file).name)
+    print(f"Zaimportowano {res.rows} wierszy ({res.date_min} – {res.date_max}); kolumny: {res.columns_mapped}")
+    for w in res.warnings:
+        print("  ! " + w)
+
+
+def cmd_run(args):
+    from .rules.engine import run_account, verify_due
+    run_date = dt.date.fromisoformat(args.date) if args.date else dt.date.today() - dt.timedelta(days=1)
+    with SessionLocal() as db:
+        sync_accounts_from_yaml(db)
+        accs = db.execute(select(Account)).scalars().all()
+        if args.account:
+            accs = [a for a in accs if a.key == args.account]
+        for acc in accs:
+            run = run_account(db, acc, run_date, dry_run=args.dry_run)
+            print(f"[{acc.key}] {run.status}: kandydatów {run.candidates}, kart {run.cards_created}")
+            for line in run.log:
+                print("   " + line)
+            if args.dry_run:
+                for c in getattr(run, "_cards", []):
+                    flag = "*" if c.on_shortlist else " "
+                    print(f"  {flag} {c.severity:8} {c.rule_id:13} {c.score:9.0f}  {c.title}")
+        if not args.dry_run:
+            n = verify_due(db, dt.date.today())
+            print(f"Zweryfikowano kart: {n}")
+
+
+def cmd_verify(_):
+    from .rules.engine import verify_due
+    with SessionLocal() as db:
+        print(f"Zweryfikowano kart: {verify_due(db, dt.date.today())}")
+
+
+def cmd_purge(_):
+    with SessionLocal() as db:
+        purge_expired_sessions(db)
+    print("OK")
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="perfo-daily")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    a = sub.add_parser("create-admin")
+    a.add_argument("--email", required=True)
+    a.add_argument("--name", required=True)
+    a.add_argument("--password")
+    a.set_defaults(fn=lambda args: cmd_create_user(args, role="admin"))
+    u = sub.add_parser("create-user")
+    u.add_argument("--email", required=True)
+    u.add_argument("--name", required=True)
+    u.add_argument("--role", default="specialist")
+    u.add_argument("--accounts", default="")
+    u.add_argument("--password")
+    u.set_defaults(fn=cmd_create_user)
+    s = sub.add_parser("seed-demo")
+    s.add_argument("--days", type=int, default=60)
+    s.set_defaults(fn=cmd_seed_demo)
+    i = sub.add_parser("import")
+    i.add_argument("--account", required=True)
+    i.add_argument("--source", required=True)
+    i.add_argument("--file", required=True)
+    i.set_defaults(fn=cmd_import)
+    r = sub.add_parser("run")
+    r.add_argument("--account")
+    r.add_argument("--date")
+    r.add_argument("--dry-run", action="store_true")
+    r.set_defaults(fn=cmd_run)
+    sub.add_parser("verify").set_defaults(fn=cmd_verify)
+    sub.add_parser("purge-sessions").set_defaults(fn=cmd_purge)
+    args = p.parse_args(argv)
+    init_db()
+    args.fn(args)
+
+
+if __name__ == "__main__":
+    main()

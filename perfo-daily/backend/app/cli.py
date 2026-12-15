@@ -18,6 +18,9 @@ import getpass
 import sys
 from pathlib import Path
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # konsola Windows (cp1252) a polskie znaki
+
 from sqlalchemy import select
 
 from .db import SessionLocal, init_db

@@ -4,6 +4,7 @@
 #          .\build.ps1 -SkipDesktop   (tylko serwer + instalator bez aplikacji Electron)
 param([switch]$SkipDesktop, [string]$Version = "")
 $ErrorActionPreference = "Stop"
+$env:PYTHONUTF8 = "1"
 Set-Location $PSScriptRoot
 
 if (-not $Version) { $Version = (Get-Content desktop\package.json | ConvertFrom-Json).version }

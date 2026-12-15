@@ -9,9 +9,13 @@ from __future__ import annotations
 
 import argparse
 import shutil
+import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # konsola Windows (cp1252) a polskie znaki
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "out"

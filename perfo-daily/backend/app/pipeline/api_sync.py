@@ -16,6 +16,22 @@ ADS_SOURCES = ("ads_campaign", "ads_adgroup", "ads_search_terms", "ads_keywords"
 GA4_SOURCES = ("ga4_campaign", "ga4_landing", "ga4_device")
 
 
+def _ads_hint(err: str) -> str:
+    """Podpowiedź po polsku do typowych błędów Google Ads API."""
+    e = err.upper()
+    if "SERVICE_DISABLED" in e or "HAS NOT BEEN USED" in e or "IS DISABLED" in e:
+        return " → Włącz Google Ads API w projekcie Google Cloud (APIs & Services → Library → Google Ads API)."
+    if "PRODUCTION" in e or "TEST ACCOUNT" in e or "ACCESS_LEVEL" in e or "NOT_APPROVED" in e or "DEVELOPER_TOKEN" in e:
+        return (" → Projekt ma tylko dostęp testowy. W Google Cloud: Google Ads API → Overview → Apply for Explorer access "
+                "(wymaga włączonego, płatnego rozliczenia projektu).")
+    if "USER_PERMISSION_DENIED" in e or "LOGIN_CUSTOMER_ID" in e or "CUSTOMER_NOT_ENABLED" in e:
+        return (" → Konto Google nie ma dostępu do tego konta Ads bezpośrednio. Wpisz MCC (login customer ID) konta menedżera, "
+                "przez które masz dostęp, w Ustawieniach Google.")
+    if "INVALID_GRANT" in e or "INSUFFICIENT" in e and "SCOPE" in e:
+        return " → Rozłącz i połącz ponownie konto Google (brak uprawnienia do Google Ads)."
+    return ""
+
+
 def check_connections(acc: Account) -> list[str]:
     out = []
     if settings.ads_configured and acc.customer_id:
@@ -23,9 +39,9 @@ def check_connections(acc: Account) -> list[str]:
             from ..connectors import google_ads
             out.append(google_ads.check(acc.customer_id))
         except Exception as e:
-            out.append(f"Google Ads BŁĄD: {e}")
+            out.append(f"Google Ads BŁĄD: {e}" + _ads_hint(str(e)))
     else:
-        out.append("Google Ads: brak developer tokenu (Ustawienia Google) lub połączonego konta Google, albo brak Customer ID konta")
+        out.append("Google Ads: połącz konto Google (Ustawienia Google) i wpisz Customer ID w konfiguracji konta")
     if settings.ga4_configured and acc.ga4_property:
         try:
             from ..connectors import ga4
@@ -48,7 +64,7 @@ def sync_account(db: Session, acc: Account, days: int | None = None, sources: tu
 
     if wanted & set(ADS_SOURCES):
         if not (settings.ads_configured and acc.customer_id):
-            results.append({"source": "ads_*", "error": "Google Ads nieskonfigurowany (developer token / konto Google / Customer ID)"})
+            results.append({"source": "ads_*", "error": "Google Ads nieskonfigurowany (konto Google / Customer ID)"})
         else:
             from ..connectors import google_ads
             cli = google_ads.client()

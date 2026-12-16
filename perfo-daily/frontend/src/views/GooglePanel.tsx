@@ -65,7 +65,7 @@ export default function GooglePanel({ user, onChanged }: { user: User; onChanged
       <p className="small">
         Konto Google: {st.connected ? <><b style={{ color: "var(--good)" }}>połączone</b> {st.email ? `(${st.email})` : ""}{st.connected_at ? ` · ${new Date(st.connected_at).toLocaleString("pl-PL")}` : ""}</> : <b style={{ color: "var(--critical)" }}>niepołączone</b>}
         &nbsp;·&nbsp; klient OAuth: {st.client_configured ? "skonfigurowany" : <span style={{ color: "var(--critical)" }}>brak</span>}
-        &nbsp;·&nbsp; developer token Google Ads: {st.settings.google_ads_developer_token ? "ustawiony" : "brak (GA4 działa bez niego; Google Ads przez CSV)"}
+        &nbsp;·&nbsp; Google Ads: dostęp przez projekt Google Cloud (developer token nie jest już wymagany)
       </p>
       <div className="row">
         {(user.role === "lead" || user.role === "admin") && (
@@ -77,12 +77,12 @@ export default function GooglePanel({ user, onChanged }: { user: User; onChanged
       </div>
       {st.can_edit && (
         <details style={{ marginTop: 12 }}>
-          <summary className="small" style={{ cursor: "pointer" }}>Ustawienia Google (admin): klient OAuth i developer token</summary>
-          <p className="muted small">Klient OAuth typu „Aplikacja komputerowa” z Google Cloud (APIs &amp; Services → Credentials), w projekcie z włączonymi Google Analytics Data API i Google Ads API. Developer token tylko do Google Ads API (Centrum API konta MCC). Wartości zapisują się w pliku .env w katalogu danych, nie w bazie.</p>
+          <summary className="small" style={{ cursor: "pointer" }}>Ustawienia Google (admin): klient OAuth i MCC</summary>
+          <p className="muted small">Klient OAuth typu „Aplikacja komputerowa” z Google Cloud (APIs &amp; Services → Credentials), w projekcie z włączonymi Google Analytics Data API i Google Ads API. Dla Google Ads projekt musi mieć dostęp Explorer lub Basic (Google Cloud → Google Ads API → Overview). MCC wpisz, jeśli do kont x-kom/Neonet masz dostęp przez konto menedżera. Developer token jest opcjonalny (Google wycofał go we wrześniu 2026). Wartości zapisują się w pliku .env w katalogu danych, nie w bazie.</p>
           <div className="row">
             <div className="field" style={{ width: 360 }}><label>OAuth Client ID</label><input value={form.google_oauth_client_id} onChange={(e) => setForm({ ...form, google_oauth_client_id: e.target.value })} placeholder="xxxx.apps.googleusercontent.com" /></div>
             <div className="field" style={{ width: 260 }}><label>OAuth Client Secret {st.settings.google_oauth_client_secret ? `(zapisany ${st.settings.google_oauth_client_secret})` : ""}</label><input type="password" value={form.google_oauth_client_secret} onChange={(e) => setForm({ ...form, google_oauth_client_secret: e.target.value })} placeholder="zostaw puste, by nie zmieniać" /></div>
-            <div className="field" style={{ width: 260 }}><label>Google Ads developer token {st.settings.google_ads_developer_token ? `(zapisany ${st.settings.google_ads_developer_token})` : ""}</label><input type="password" value={form.google_ads_developer_token} onChange={(e) => setForm({ ...form, google_ads_developer_token: e.target.value })} placeholder="zostaw puste, by nie zmieniać" /></div>
+            <div className="field" style={{ width: 260 }}><label>Developer token (opcjonalny) {st.settings.google_ads_developer_token ? `(zapisany ${st.settings.google_ads_developer_token})` : ""}</label><input type="password" value={form.google_ads_developer_token} onChange={(e) => setForm({ ...form, google_ads_developer_token: e.target.value })} placeholder="zostaw puste, by nie zmieniać" /></div>
             <div className="field" style={{ width: 200 }}><label>MCC (login customer ID)</label><input value={form.google_ads_login_customer_id} onChange={(e) => setForm({ ...form, google_ads_login_customer_id: e.target.value })} placeholder="1234567890" /></div>
           </div>
           <button className="primary" disabled={busy} onClick={save}>Zapisz ustawienia Google</button>

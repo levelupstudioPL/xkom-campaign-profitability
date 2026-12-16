@@ -118,8 +118,8 @@ class Settings(BaseSettings):
 
     @property
     def ads_configured(self) -> bool:
-        return bool(self.google_ads_developer_token and (self.google_ads_refresh_token or self.google_ads_json_key_file
-                                                         or self.google_token_present))
+        # Od 09.2026 Google nie wymaga developer tokenu — dostęp (Explorer/Basic) ma projekt Google Cloud klienta OAuth
+        return bool(self.google_ads_refresh_token or self.google_ads_json_key_file or self.google_token_present)
 
     @property
     def ga4_configured(self) -> bool:

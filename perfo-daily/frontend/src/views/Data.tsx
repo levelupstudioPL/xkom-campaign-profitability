@@ -123,7 +123,7 @@ export default function Data({ account, acc, user, canManage, onChanged }:
         <div className="panel" style={{ marginBottom: 12 }}>
           <h2>Konektor API (Google Ads + GA4)</h2>
           <p className="muted small">
-            Google Ads: <b>{conn.ads_configured ? "skonfigurowany" : "brak developer tokenu lub konta Google"}</b>{conn.customer_id ? ` · konto ${conn.customer_id}` : " · wpisz Customer ID w konfiguracji konta poniżej"} &nbsp;|&nbsp;
+            Google Ads: <b>{conn.ads_configured ? "skonfigurowany" : "połącz konto Google"}</b>{conn.customer_id ? ` · konto ${conn.customer_id}` : " · wpisz Customer ID w konfiguracji konta poniżej"} &nbsp;|&nbsp;
             GA4: <b>{conn.ga4_configured ? "skonfigurowany" : "połącz konto Google powyżej"}</b>{conn.ga4_property ? ` · usługa ${conn.ga4_property}` : " · wpisz GA4 property ID poniżej"}
           </p>
           <div className="row">

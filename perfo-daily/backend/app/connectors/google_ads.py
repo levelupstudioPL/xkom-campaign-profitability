@@ -67,7 +67,9 @@ WHERE segments.date BETWEEN '{d_from}' AND '{d_to}' AND metrics.impressions > 0
 def client():
     from google.ads.googleads.client import GoogleAdsClient
 
-    cfg: dict = {"developer_token": settings.google_ads_developer_token, "use_proto_plus": True}
+    cfg: dict = {"use_proto_plus": True}
+    if settings.google_ads_developer_token:   # opcjonalny (wycofany przez Google 09.2026; API go ignoruje)
+        cfg["developer_token"] = settings.google_ads_developer_token
     if settings.google_ads_login_customer_id:
         cfg["login_customer_id"] = settings.google_ads_login_customer_id.replace("-", "")
     if settings.google_ads_json_key_file:

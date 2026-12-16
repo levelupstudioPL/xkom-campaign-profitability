@@ -3,7 +3,7 @@
 accounts:
   xkom:
     name: "x-kom"
-    customer_id: "933-182-6641"   # Google Ads x-kom (z adresu ads.google.com ...__c=9331826641)
+    customer_id: "460-390-0876"   # CID Google Ads x-kom (prawy górny róg panelu; NIE parametr __c z adresu)
     ga4_property: "152611848"   # usługa GA4 x-kom (z adresu analytics.google.com/.../a3268799p152611848)
     currency: PLN
     target_roas: 6.0
@@ -22,7 +22,7 @@ accounts:
       telewizory: 0.08
   neonet:
     name: "Neonet"
-    customer_id: "647-583-7585"   # Google Ads Neonet (z adresu ads.google.com ...__c=6475837585)
+    customer_id: "124-573-8129"   # CID Google Ads Neonet
     ga4_property: "252622930"   # usługa GA4 Neonet (z adresu analytics.google.com/.../a6973404p252622930)
     currency: PLN
     target_roas: 7.0

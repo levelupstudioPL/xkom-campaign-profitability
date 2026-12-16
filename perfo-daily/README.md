@@ -87,7 +87,7 @@ ekranów instalatora. `--no-tile` użyje logo bez kafelka w tle. Bez pliku logo 
    `PerfoDaily-Daily` codziennie dociąga ostatnie 3 dni.
 5. **Google Ads API** wymaga dodatkowo **developer tokenu** z konta MCC (Google Ads → Narzędzia → Centrum API; poziom
    *Basic access*, Google rozpatruje wniosek kilka dni). Wpisz go i ID konta MCC w *Ustawieniach Google* — zalogowane
-   konto Google musi mieć dostęp do kont 933-182-6641 (x-kom) i 647-583-7585 (Neonet) przez to MCC. Do tego czasu dane
+   konto Google musi mieć dostęp do kont 460-390-0876 (x-kom) i 124-573-8129 (Neonet) przez to MCC. Do tego czasu dane
    Google Ads wgrywasz z CSV, a GA4 idzie z API.
 
 ### Alternatywnie: konto serwisowe / zmienne w .env (jak w aplikacji rentowności)

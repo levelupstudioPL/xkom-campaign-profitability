@@ -12,6 +12,11 @@ on:
   push:
     tags: ["perfo-v*"]
 
+# publikacje jedna po drugiej — równoległe kończyły się w złej kolejności (starsza wersja jako „latest”)
+concurrency:
+  group: perfo-release
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -159,6 +164,7 @@ jobs:
           token: ${{ secrets.RELEASES_TOKEN }}
           tag_name: perfo-v${{ steps.ver.outputs.version }}
           target_commitish: main
+          make_latest: "true"
           files: |
             artifacts/PerfoDaily-Setup-*.exe
             artifacts/PerfoDaily-*-mac-*.dmg

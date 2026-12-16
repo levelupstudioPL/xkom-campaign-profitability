@@ -71,6 +71,8 @@ jobs:
           Get-ChildItem HKCU:\Software -ErrorAction SilentlyContinue | ForEach-Object {
             $loc = (Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue).InstallLocation
             if ($loc) { Write-Host "Rejestr: $($_.PSChildName) -> $loc" } }
+          # instalator NSIS potrafi zakończyć proces startowy, zanim skończy kopiować pliki — czekamy do 90 s
+          for ($i = 0; $i -lt 45 -and -not (Test-Path $exe); $i++) { Start-Sleep -Seconds 2 }
           if (-not (Test-Path $exe)) { Write-Error "Brak $exe — instalator Inno szuka aplikacji w złym miejscu"; exit 1 }
           Write-Host "OK: $exe"
           $un = "$env:LOCALAPPDATA\Programs\perfo-daily-desktop\Uninstall Perfo Daily.exe"

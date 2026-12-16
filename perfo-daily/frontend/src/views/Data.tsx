@@ -132,7 +132,7 @@ export default function Data({ account, acc, user, canManage, onChanged }:
               {[3, 7, 14, 30, 60, 90].map((d) => <option key={d} value={d}>ostatnie {d} dni</option>)}
             </select>
             <button className="primary" disabled={busy || !(conn.ads_configured || conn.ga4_configured)} onClick={syncNow}>Pobierz z API</button>
-            <span className="muted small">Codzienna synchronizacja (ostatnie {conn.lookback_days} dni) jest w run_daily.ps1. Instrukcja dostępów: README → „Konektor API”.</span>
+            <span className="muted small">Codziennie o 7:00 serwer sam pobiera ostatnie {conn.lookback_days} dni i przelicza listę. Pierwszy raz pobierz 90 dni.</span>
           </div>
         </div>
       )}

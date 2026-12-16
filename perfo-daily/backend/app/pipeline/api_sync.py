@@ -24,12 +24,21 @@ def _ads_hint(err: str) -> str:
     if "PRODUCTION" in e or "TEST ACCOUNT" in e or "ACCESS_LEVEL" in e or "NOT_APPROVED" in e or "DEVELOPER_TOKEN" in e:
         return (" → Projekt ma tylko dostęp testowy. W Google Cloud: Google Ads API → Overview → Apply for Explorer access "
                 "(wymaga włączonego, płatnego rozliczenia projektu).")
+    if "CUSTOMER_NOT_FOUND" in e:
+        return (" → Ten numer nie jest numerem klienta Google Ads (CID) albo nie masz do niego dostępu. Weź CID z prawego "
+                "górnego rogu panelu Google Ads (format 123-456-7890) lub z listy powyżej i wpisz go w konfiguracji konta.")
     if "USER_PERMISSION_DENIED" in e or "LOGIN_CUSTOMER_ID" in e or "CUSTOMER_NOT_ENABLED" in e:
         return (" → Konto Google nie ma dostępu do tego konta Ads bezpośrednio. Wpisz MCC (login customer ID) konta menedżera, "
                 "przez które masz dostęp, w Ustawieniach Google.")
     if "INVALID_GRANT" in e or "INSUFFICIENT" in e and "SCOPE" in e:
         return " → Rozłącz i połącz ponownie konto Google (brak uprawnienia do Google Ads)."
     return ""
+
+
+def _ads_err(e: Exception) -> str:
+    from ..connectors.google_ads import _short_error
+    msg = _short_error(e)
+    return msg + _ads_hint(msg)
 
 
 def check_connections(acc: Account) -> list[str]:
@@ -39,7 +48,7 @@ def check_connections(acc: Account) -> list[str]:
             from ..connectors import google_ads
             out.append(google_ads.check(acc.customer_id))
         except Exception as e:
-            out.append(f"Google Ads BŁĄD: {e}" + _ads_hint(str(e)))
+            out.append(f"Google Ads BŁĄD: {e}" + _ads_hint(str(e).split("\n")[0]))
     else:
         out.append("Google Ads: połącz konto Google (Ustawienia Google) i wpisz Customer ID w konfiguracji konta")
     if settings.ga4_configured and acc.ga4_property:
@@ -80,7 +89,7 @@ def sync_account(db: Session, acc: Account, days: int | None = None, sources: tu
                     results.append({"source": src, "rows": r.rows, "date_min": r.date_min, "date_max": r.date_max, "warnings": r.warnings})
                 except Exception as e:
                     log.exception("sync %s", src)
-                    results.append({"source": src, "error": str(e)})
+                    results.append({"source": src, "error": _ads_err(e)})
 
     if wanted & set(GA4_SOURCES):
         if not (settings.ga4_configured and acc.ga4_property):

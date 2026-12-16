@@ -64,14 +64,18 @@ WHERE segments.date BETWEEN '{d_from}' AND '{d_to}' AND metrics.impressions > 0
 """
 
 
-def client():
+_UNSET = object()
+
+
+def client(login_customer_id=_UNSET):
     from google.ads.googleads.client import GoogleAdsClient
 
     cfg: dict = {"use_proto_plus": True}
     if settings.google_ads_developer_token:   # opcjonalny (wycofany przez Google 09.2026; API go ignoruje)
         cfg["developer_token"] = settings.google_ads_developer_token
-    if settings.google_ads_login_customer_id:
-        cfg["login_customer_id"] = settings.google_ads_login_customer_id.replace("-", "")
+    login = settings.google_ads_login_customer_id if login_customer_id is _UNSET else login_customer_id
+    if login:
+        cfg["login_customer_id"] = str(login).replace("-", "")
     if settings.google_ads_json_key_file:
         cfg["json_key_file_path"] = settings.google_ads_json_key_file
         if settings.google_ads_impersonated_email:
@@ -97,11 +101,70 @@ def _enum(v) -> str:
     return s.split(".")[-1] if "." in s else s
 
 
+def fmt_cid(cid) -> str:
+    d = str(cid).replace("-", "")
+    return f"{d[:3]}-{d[3:6]}-{d[6:]}" if len(d) == 10 else d
+
+
+def accessible_accounts(max_children: int = 50) -> list[dict]:
+    """Konta Ads widoczne dla połączonego konta Google: bezpośrednie + konta pod MCC (1 poziom)."""
+    base = client(login_customer_id=None)
+    ids = [rn.split("/")[-1] for rn in base.get_service("CustomerService").list_accessible_customers().resource_names]
+    out: list[dict] = []
+    for cid in ids:
+        info = {"id": fmt_cid(cid), "name": None, "manager": False, "via": None}
+        try:
+            cli = client(login_customer_id=cid)
+            for r in _rows(cli, cid, "SELECT customer.descriptive_name, customer.manager FROM customer LIMIT 1"):
+                info["name"], info["manager"] = r.customer.descriptive_name, bool(r.customer.manager)
+            out.append(info)
+            if info["manager"]:
+                q = ("SELECT customer_client.id, customer_client.descriptive_name, customer_client.manager "
+                     f"FROM customer_client WHERE customer_client.level = 1 LIMIT {max_children}")
+                for r in _rows(cli, cid, q):
+                    out.append({"id": fmt_cid(r.customer_client.id), "name": r.customer_client.descriptive_name,
+                                "manager": bool(r.customer_client.manager), "via": fmt_cid(cid)})
+        except Exception as e:  # noqa: BLE001 — konto bez dostępu do odczytu: pokaż samo ID
+            info["name"] = f"(brak odczytu: {type(e).__name__})"
+            out.append(info)
+    return out
+
+
+def describe_accessible(limit: int = 30) -> str:
+    try:
+        accs = accessible_accounts()
+    except Exception as e:  # noqa: BLE001
+        return f"Nie udało się pobrać listy kont: {e}"
+    if not accs:
+        return "Połączone konto Google nie ma dostępu do żadnego konta Google Ads."
+    lines = []
+    for a in accs[:limit]:
+        kind = "MCC" if a["manager"] else "konto"
+        via = f" — przez MCC {a['via']} (wpisz {a['via']} w polu MCC)" if a["via"] else ""
+        lines.append(f"  • {a['id']} {a['name'] or ''} [{kind}]{via}")
+    more = f"\n  … i {len(accs) - limit} więcej" if len(accs) > limit else ""
+    return "Konta Google Ads dostępne dla Twojego konta Google:\n" + "\n".join(lines) + more
+
+
 def check(customer_id: str) -> str:
     cli = client()
-    for r in _rows(cli, customer_id, "SELECT customer.id, customer.descriptive_name, customer.currency_code FROM customer LIMIT 1"):
-        return f"Google Ads OK: {r.customer.descriptive_name} ({r.customer.id}, {r.customer.currency_code})"
+    try:
+        for r in _rows(cli, customer_id, "SELECT customer.id, customer.descriptive_name, customer.currency_code FROM customer LIMIT 1"):
+            return f"Google Ads OK: {r.customer.descriptive_name} ({fmt_cid(r.customer.id)}, {r.customer.currency_code})"
+    except Exception as e:
+        short = _short_error(e)
+        raise RuntimeError(f"{short} (konto {fmt_cid(customer_id)}).\n{describe_accessible()}") from e
     return "Google Ads: brak odpowiedzi"
+
+
+def _short_error(e: Exception) -> str:
+    """Z długiego GoogleAdsException wyciąga kod błędu i komunikat."""
+    failure = getattr(e, "failure", None)
+    if failure is not None and getattr(failure, "errors", None):
+        er = failure.errors[0]
+        code = next((f"{k}: {_enum(v)}" for k, v in type(er.error_code).to_dict(er.error_code, use_integers_for_enums=False).items() if v), "")
+        return f"{code} — {er.message}".strip(" —")
+    return str(e).splitlines()[0][:300]
 
 
 def fetch_campaigns(cli, customer_id: str, d_from: dt.date, d_to: dt.date) -> pd.DataFrame:

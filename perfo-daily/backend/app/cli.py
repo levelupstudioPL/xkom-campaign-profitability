@@ -128,6 +128,17 @@ def cmd_verify(_):
         print(f"Zweryfikowano kart: {verify_due(db, dt.date.today())}")
 
 
+def cmd_publish_web(args):
+    from . import web_export
+    with SessionLocal() as db:
+        if args.out:
+            Path(args.out).write_bytes(web_export.export_json(db))
+            print(f"Zapisano {args.out}")
+            return
+        res = web_export.publish(db)
+        print(f"Opublikowano: commit {res.get('commit')} ({res['bytes']} B) → {res.get('url')}")
+
+
 def cmd_purge(_):
     with SessionLocal() as db:
         purge_expired_sessions(db)
@@ -172,6 +183,9 @@ def main(argv=None):
     y.add_argument("--sources", default="")
     y.set_defaults(fn=cmd_sync)
     sub.add_parser("purge-sessions").set_defaults(fn=cmd_purge)
+    w = sub.add_parser("publish-web", help="eksport podglądu web i push do repo (albo --out plik.json bez pushu)")
+    w.add_argument("--out")
+    w.set_defaults(fn=cmd_publish_web)
     args = p.parse_args(argv)
     init_db()
     args.fn(args)

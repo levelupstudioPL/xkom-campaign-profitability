@@ -8,6 +8,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from .. import web_export
 from ..config import settings
 from ..connectors import google_auth
 from ..db import get_db
@@ -24,6 +25,10 @@ _ENV_KEYS = {
     "google_ads_login_customer_id": "GOOGLE_ADS_LOGIN_CUSTOMER_ID",
     "anthropic_api_key": "ANTHROPIC_API_KEY",
     "anthropic_model": "ANTHROPIC_MODEL",
+    "github_web_repo": "GITHUB_WEB_REPO",
+    "github_web_token": "GITHUB_WEB_TOKEN",
+    "github_web_branch": "GITHUB_WEB_BRANCH",
+    "web_url": "WEB_URL",
 }
 
 
@@ -41,7 +46,12 @@ def google_status(user: User = Depends(current_user)):
         "google_ads_login_customer_id": settings.google_ads_login_customer_id,
         "anthropic_api_key": _mask(settings.anthropic_api_key),
         "anthropic_model": settings.anthropic_model,
-    }, "claude_configured": bool(settings.anthropic_api_key), "can_edit": user.role == "admin"}
+        "github_web_repo": settings.github_web_repo,
+        "github_web_token": _mask(settings.github_web_token),
+        "github_web_branch": settings.github_web_branch,
+        "web_url": settings.web_url,
+    }, "claude_configured": bool(settings.anthropic_api_key), "web_configured": web_export.web_configured(),
+        "can_edit": user.role == "admin"}
 
 
 class GoogleSettingsIn(BaseModel):
@@ -51,6 +61,10 @@ class GoogleSettingsIn(BaseModel):
     google_ads_login_customer_id: str | None = None
     anthropic_api_key: str | None = None
     anthropic_model: str | None = None
+    github_web_repo: str | None = None
+    github_web_token: str | None = None
+    github_web_branch: str | None = None
+    web_url: str | None = None
 
 
 @router.patch("/settings")
@@ -99,6 +113,22 @@ def callback(state: str = "", code: str = "", error: str = ""):
     except Exception as e:
         return HTMLResponse(_page("Nie udało się połączyć z Google", str(e)), status_code=400)
     return HTMLResponse(_page("Połączono z Google", f"Konto {data.get('email') or ''} jest połączone z Perfo Daily. Możesz zamknąć tę kartę i wrócić do aplikacji."))
+
+
+@router.post("/web/publish")
+def web_publish(request: Request, user: User = Depends(require_role("lead", "admin")), db: Session = Depends(get_db)):
+    """Eksport listy dnia / statusu / historii i push do repo (Netlify publikuje)."""
+    if not web_export.web_configured():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Podgląd web nie jest skonfigurowany (repo + token)")
+    try:
+        res = web_export.publish(db)
+    except Exception as e:  # noqa: BLE001
+        audit(db, request, user.id, "web_publish_failed", detail={"error": str(e)[:300]})
+        db.commit()
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Publikacja nieudana: {e}") from e
+    audit(db, request, user.id, "web_publish", detail={"commit": res.get("commit"), "bytes": res["bytes"]})
+    db.commit()
+    return {**res, "web_url": settings.web_url}
 
 
 @router.post("/disconnect")

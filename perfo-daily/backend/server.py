@@ -96,6 +96,13 @@ def _run_daily() -> None:
             run = run_account(db, acc, run_date)
             log.info("[%s] run %s: kandydatów %s, kart %s", acc.key, run.status, run.candidates, run.cards_created)
         log.info("zweryfikowano kart: %s", verify_due(db, dt.date.today()))
+        from app import web_export
+        if web_export.web_configured():
+            try:
+                res = web_export.publish(db)
+                log.info("podgląd web: commit %s", res.get("commit"))
+            except Exception:
+                log.exception("publikacja podglądu web nieudana")
 
 
 def _launchagents(install: bool, port: int) -> None:

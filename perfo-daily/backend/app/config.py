@@ -106,6 +106,12 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-sonnet-5-5"
 
+    # Podgląd web (Netlify): serwer wypycha export.json do repo, Netlify publikuje statyczny front
+    github_web_repo: str = ""      # np. levelupstudioPL/xkom-campaign-profitability
+    github_web_token: str = ""     # PAT z uprawnieniem contents:write do tego repo
+    github_web_branch: str = "main"
+    web_url: str = ""              # adres strony Netlify (tylko do wyświetlenia w aplikacji)
+
     @property
     def google_token_present(self) -> bool:
         return (self.data_dir / "google_token.json").exists()

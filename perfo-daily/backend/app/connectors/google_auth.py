@@ -57,13 +57,16 @@ def start_flow(redirect_uri: str) -> str:
     cfg = client_config()
     if cfg is None:
         raise RuntimeError("Brak klienta OAuth: wpisz Client ID i Client Secret w Ustawieniach Google")
-    flow = Flow.from_client_config(cfg, scopes=SCOPES, redirect_uri=redirect_uri)
+    # PKCE: verifier generujemy sami i trzymamy przy stanie — callback tworzy nowy Flow i musi go dostać
+    verifier = secrets.token_urlsafe(64)
+    flow = Flow.from_client_config(cfg, scopes=SCOPES, redirect_uri=redirect_uri, code_verifier=verifier,
+                                   autogenerate_code_verifier=False)
     state = secrets.token_urlsafe(24)
     url, state = flow.authorization_url(access_type="offline", prompt="consent", include_granted_scopes="true", state=state)
     with _lock:
         for k in [k for k, v in _pending.items() if v["ts"] < dt.datetime.now(dt.UTC) - dt.timedelta(minutes=15)]:
             _pending.pop(k, None)
-        _pending[state] = {"redirect_uri": redirect_uri, "ts": dt.datetime.now(dt.UTC)}
+        _pending[state] = {"redirect_uri": redirect_uri, "code_verifier": verifier, "ts": dt.datetime.now(dt.UTC)}
     return url
 
 
@@ -73,7 +76,8 @@ def finish_flow(state: str, code: str) -> dict:
         pend = _pending.pop(state, None)
     if pend is None:
         raise RuntimeError("Nieznany lub przeterminowany stan autoryzacji — zacznij od nowa")
-    flow = Flow.from_client_config(client_config(), scopes=SCOPES, redirect_uri=pend["redirect_uri"])
+    flow = Flow.from_client_config(client_config(), scopes=SCOPES, redirect_uri=pend["redirect_uri"],
+                                   code_verifier=pend["code_verifier"], autogenerate_code_verifier=False)
     flow.fetch_token(code=code)
     creds = flow.credentials
     email = None

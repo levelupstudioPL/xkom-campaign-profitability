@@ -106,6 +106,9 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-sonnet-5-5"
 
+    # nocna aktualizacja serwera (Windows, zadanie PerfoDaily-Update o 6:30)
+    auto_update: bool = True
+
     # Podgląd web (Netlify): serwer wypycha export.json do repo, Netlify publikuje statyczny front
     github_web_repo: str = ""      # np. levelupstudioPL/xkom-campaign-profitability
     github_web_token: str = ""     # PAT z uprawnieniem contents:write do tego repo

@@ -21,6 +21,7 @@ def main() -> None:
     p.add_argument("--no-browser", action="store_true")
     p.add_argument("--run-daily", action="store_true", help="synchronizacja API + przeliczenie + weryfikacja i wyjście (Harmonogram zadań)")
     p.add_argument("--reset-admin", action="store_true", help="otwiera w przeglądarce stronę ustawienia nowego hasła administratora")
+    p.add_argument("--self-update", action="store_true", help="sprawdza nowe wydanie i (Windows) instaluje je cicho, potem wychodzi")
     p.add_argument("--uninstall-launchagents", action="store_true", help="macOS: usuwa autostart i codzienne zadanie")
     args = p.parse_args()
     os.environ.setdefault("PORT", str(args.port))
@@ -32,6 +33,14 @@ def main() -> None:
     logging.getLogger().addHandler(handler)
     logging.getLogger().setLevel(logging.INFO)
 
+    if args.self_update:
+        from app.routers.update import self_update
+        log = logging.getLogger("perfo.update")
+        try:
+            log.info("nocna aktualizacja: %s", self_update())
+        except Exception:
+            log.exception("nocna aktualizacja nieudana")
+        return
     if args.run_daily:
         _run_daily()
         return

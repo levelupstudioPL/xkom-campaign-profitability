@@ -79,6 +79,10 @@ Filename: "{tmp}\{#AppInstaller}"; Parameters: "/S"; Flags: waituntilterminated;
 ; zadania w Harmonogramie (bez uprawnień admina — dla bieżącego użytkownika)
 Filename: "schtasks.exe"; Parameters: "/Create /F /SC ONLOGON /TN ""PerfoDaily-Server"" /TR ""\""{app}\server\{#ServerExe}\"" --no-browser"""; Flags: runhidden; Tasks: autostart
 Filename: "schtasks.exe"; Parameters: "/Create /F /SC DAILY /ST 07:00 /TN ""PerfoDaily-Daily"" /TR ""\""{app}\server\{#ServerExe}\"" --run-daily"""; Flags: runhidden; Tasks: daily
+; nocna aktualizacja serwera — przed cyklem o 7:00, żeby lista liczyła się już na nowej wersji
+Filename: "schtasks.exe"; Parameters: "/Create /F /SC DAILY /ST 06:30 /TN ""PerfoDaily-Update"" /TR ""\""{app}\server\{#ServerExe}\"" --self-update"""; Flags: runhidden; Components: server
+; gdy rano komputer był wyłączony: sprawdzenie 5 min po zalogowaniu
+Filename: "schtasks.exe"; Parameters: "/Create /F /SC ONLOGON /DELAY 0005:00 /TN ""PerfoDaily-UpdateLogon"" /TR ""\""{app}\server\{#ServerExe}\"" --self-update"""; Flags: runhidden; Components: server
 ; start serwera i otwarcie przeglądarki po instalacji (pierwsze uruchomienie = kreator konta admina)
 Filename: "{app}\server\{#ServerExe}"; Flags: nowait postinstall skipifsilent; Description: "Uruchom serwer i otwórz Perfo Daily w przeglądarce"; Components: server
 Filename: "{code:DesktopAppExe}"; Flags: nowait postinstall skipifsilent unchecked skipifdoesntexist; Description: "Uruchom aplikację Perfo Daily"; Components: app; Check: DesktopAppFound
@@ -88,6 +92,8 @@ Filename: "{app}\server\{#ServerExe}"; Parameters: "--no-browser"; Flags: nowait
 [UninstallRun]
 Filename: "schtasks.exe"; Parameters: "/Delete /F /TN ""PerfoDaily-Server"""; Flags: runhidden; RunOnceId: "delTaskServer"
 Filename: "schtasks.exe"; Parameters: "/Delete /F /TN ""PerfoDaily-Daily"""; Flags: runhidden; RunOnceId: "delTaskDaily"
+Filename: "schtasks.exe"; Parameters: "/Delete /F /TN ""PerfoDaily-Update"""; Flags: runhidden; RunOnceId: "delTaskUpdate"
+Filename: "schtasks.exe"; Parameters: "/Delete /F /TN ""PerfoDaily-UpdateLogon"""; Flags: runhidden; RunOnceId: "delTaskUpdateLogon"
 Filename: "taskkill.exe"; Parameters: "/F /IM {#ServerExe}"; Flags: runhidden; RunOnceId: "killServer"
 Filename: "taskkill.exe"; Parameters: "/F /IM ""{#DesktopExe}"""; Flags: runhidden; RunOnceId: "killApp"
 Filename: "{localappdata}\Programs\perfo-daily-desktop\Uninstall Perfo Daily.exe"; Parameters: "/S"; Flags: runhidden skipifdoesntexist; RunOnceId: "uninstApp"

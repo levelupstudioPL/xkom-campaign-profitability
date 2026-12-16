@@ -93,6 +93,30 @@ def apply(request: Request, user: User = Depends(require_role("admin")), db: Ses
     return {"state": {"status": "downloading", "detail": data["asset"]["name"]}}
 
 
+def self_update() -> str:
+    """Nocna aktualizacja serwera (zadanie PerfoDaily-Update o 6:30, przed cyklem o 7:00).
+
+    Windows: pobiera instalator i uruchamia go cicho w osobnym procesie (Inno zamyka serwer, podmienia pliki,
+    uruchamia serwer ponownie); ten proces od razu się kończy. macOS: tylko informacja (bez podpisu Apple
+    nie da się podmienić aplikacji bez udziału użytkownika).
+    """
+    if not settings.auto_update:
+        return "Automatyczna aktualizacja wyłączona (AUTO_UPDATE=false)"
+    if not FROZEN:
+        return "Aktualizacja automatyczna działa tylko w wersji zainstalowanej"
+    data = fetch_latest(True)
+    if not data["available"]:
+        return f"Aktualna wersja {__version__} — nic do zrobienia"
+    if not data["asset"]:
+        return f"Jest wersja {data['latest']}, ale brak pliku dla tej platformy"
+    if sys.platform != "win32":
+        return f"Jest wersja {data['latest']} — na macOS zainstaluj ją ręcznie z {data['page']}"
+    _download_and_run(data["asset"])
+    if _state["status"] == "error":
+        raise RuntimeError(_state["detail"])
+    return f"Instaluję {data['latest']} (było {__version__})"
+
+
 def _download_and_run(asset: dict) -> None:
     import requests
     _state.update({"status": "downloading", "detail": asset["name"]})

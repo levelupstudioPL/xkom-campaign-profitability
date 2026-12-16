@@ -155,3 +155,8 @@ def test_replace_rows_aggregates_duplicate_keys():
     with SessionLocal() as db:
         r = replace_rows(db, df, "ads_products", "xkom", "test")
     assert r.rows == 1 and any("Zagregowano" in w for w in r.warnings)
+
+
+def test_self_update_noop_outside_installed_build():
+    from app.routers.update import self_update
+    assert "zainstalowanej" in self_update() or "wyłączona" in self_update()

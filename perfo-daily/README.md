@@ -210,6 +210,10 @@ wartość), wyniki weryfikacji z 30 dni (poprawa / bez zmian / brak danych, odzy
 
 ## Aktualizacje
 
+**Serwer (Windows) aktualizuje się sam** od 0.4.9: zadania Harmonogramu `PerfoDaily-Update` (codziennie 6:30, przed cyklem o 7:00) i `PerfoDaily-UpdateLogon` (5 min po zalogowaniu) uruchamiają `PerfoDailyServer.exe --self-update` — jeśli w repo publicznym jest nowsza wersja, instalator instaluje ją cicho i uruchamia serwer ponownie. Wyłączenie: `AUTO_UPDATE=false` w `.env` w katalogu danych. Log: `server.log` (`perfo.update`).
+
+**Historia zmian:** każda nowa wersja wymaga wpisu w `CHANGELOG.md` (`## <wersja> — <data>`) — bez niego publikacja zatrzymuje się na pierwszym kroku. Workflow wstawia zmiany do opisu wydania, do README repo publicznego (ostatnie 6 wersji) i kopiuje tam `CHANGELOG.md`.
+
 Pliki wydań trafiają do publicznego repo **levelupstudioPL/performance-app-public** (tylko instalatory, bez kodu) — link
 do pobrania dla zespołu: https://github.com/levelupstudioPL/performance-app-public/releases/latest.
 

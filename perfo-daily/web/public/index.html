@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Perfo Daily — podgląd</title>
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="login" class="login hidden">
+    <div class="panel">
+      <div class="brandrow"><img src="icon.png" alt="" width="32" height="32"><h1>Perfo Daily</h1></div>
+      <p class="muted">Podgląd listy dnia dla zespołu performance x-kom / Neonet.</p>
+      <form id="loginForm">
+        <div class="field"><label for="pw">Hasło zespołu</label><input id="pw" type="password" autocomplete="current-password" required></div>
+        <div id="loginErr" class="error hidden"></div>
+        <button class="primary" type="submit">Zaloguj</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="app" class="app hidden">
+    <header class="topbar">
+      <div class="brandrow"><img src="icon.png" alt="" width="24" height="24"><span class="brand">Perfo Daily</span><span class="tag">podgląd</span></div>
+      <nav id="views">
+        <button data-view="today" class="active">Dziś</button>
+        <button data-view="status">Status</button>
+        <button data-view="history">Historia</button>
+      </nav>
+      <select id="account" aria-label="Konto"></select>
+      <span class="spacer"></span>
+      <span id="stamp" class="muted small"></span>
+      <button id="logout" class="ghost">Wyloguj</button>
+    </header>
+    <main class="main">
+      <div class="note small">Podgląd tylko do odczytu. Zadania odhaczasz w aplikacji Perfo Daily — dane odświeżają się po porannym przeliczeniu.</div>
+      <section id="view"></section>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

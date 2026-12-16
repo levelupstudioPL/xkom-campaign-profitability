@@ -2,6 +2,7 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ["perfo-daily/web/data/**"]   # codzienne dane podglądu web nie odpalają CI
   pull_request:
 jobs:
   test:

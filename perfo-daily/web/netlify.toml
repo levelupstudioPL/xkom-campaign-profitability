@@ -1,0 +1,28 @@
+# Podgląd web Perfo Daily. W Netlify: Base directory = perfo-daily/web
+[build]
+  publish = "public"
+  functions = "netlify/functions"
+  command = "echo 'brak budowania — statyczny front + funkcje'"
+
+[functions]
+  node_bundler = "esbuild"
+
+[[redirects]]
+  from = "/api/login"
+  to = "/.netlify/functions/login"
+  status = 200
+
+[[redirects]]
+  from = "/api/data"
+  to = "/.netlify/functions/data"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    Strict-Transport-Security = "max-age=31536000"
+    Content-Security-Policy = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'"
+    X-Robots-Tag = "noindex, nofollow"

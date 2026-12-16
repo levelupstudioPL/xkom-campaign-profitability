@@ -278,3 +278,18 @@ ostrzeżenie do czasu zakupu certyfikatu code-signing (do ustalenia z IT x-kom).
   deep linki z Customer ID, reguły CONT-03/CONT-05 na asset report.
 - **F2**: kalibracja progów na 90 dniach historii z leadem SEM (dry run + statystyka odrzuceń).
 - **F3**: pilotaż z zespołem Perfo x-kom, powiadomienia Teams, propozycje RSA z LLM (`action.llm_suggest`).
+
+## Podgląd web (Netlify)
+
+Lista dnia, status i historia w przeglądarce — bez instalowania czegokolwiek, **tylko do odczytu** (odhaczanie zostaje w aplikacji). Działa jak monitoring cen: serwer liczy lokalnie, po porannym cyklu wypycha `perfo-daily/web/data/export.json` do repo przez API GitHuba, Netlify publikuje nową wersję. Dane nie leżą w katalogu publicznym — serwuje je funkcja Netlify tylko po zalogowaniu hasłem zespołu (podpisane ciasteczko, 12 h).
+
+**Jednorazowo w Netlify** (Add new site → Import from Git → to repo):
+1. *Base directory*: `perfo-daily/web` (reszta z `netlify.toml`).
+2. *Site configuration → Environment variables*:
+   - `WEB_PASSWORD` — hasło zespołu, min. 12 znaków,
+   - `WEB_SECRET` — losowy ciąg min. 32 znaki (np. `openssl rand -base64 48`); zmiana wylogowuje wszystkich.
+3. Deploy.
+
+**W aplikacji** (Dane → Podgląd web, admin): repo `levelupstudioPL/xkom-campaign-profitability`, token GitHub (fine-grained, *Contents: Read and write* tylko do tego repo), gałąź `main`, adres strony z Netlify → *Zapisz* → *Publikuj teraz*. Od tej pory publikacja idzie automatycznie po cyklu o 7:00. Ręcznie: `python -m app.cli publish-web` (albo `--out plik.json` bez pushu).
+
+Commity z danymi omijają CI (`paths-ignore` w `ci.yml`).

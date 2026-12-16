@@ -96,3 +96,5 @@ tr.off td { opacity: .5; }
 .ai-out { margin-top: 8px; font-size: 13px; }
 .ai-out b { display: block; margin: 6px 0 2px; }
 .ai-out code { cursor: pointer; }
+
+.version { margin-left: -8px; padding: 1px 7px; border: 1px solid var(--line, #e5e7eb); border-radius: 99px; white-space: nowrap; }

@@ -77,7 +77,7 @@ function showApp() {
   const saved = (() => { try { return localStorage.getItem("perfo.account"); } catch { return null; } })();
   state.account = DATA.accounts.some((a) => a.key === saved) ? saved : (DATA.accounts[0] || {}).key;
   if (state.account) sel.value = state.account;
-  $("stamp").textContent = DATA.generated_at ? "dane z " + dateTime(DATA.generated_at) : "";
+  $("stamp").textContent = [DATA.generated_at ? "dane z " + dateTime(DATA.generated_at) : "", DATA.version ? "v" + DATA.version : ""].filter(Boolean).join(" · ");
   render();
 }
 

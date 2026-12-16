@@ -25,6 +25,8 @@ declare global {
 export default function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [setup, setSetup] = useState<{ needs_setup: boolean; installed: boolean } | null>(null);
+  const [serverVersion, setServerVersion] = useState<string>("");
+  useEffect(() => { api.setupStatus().then((s) => setServerVersion(s.version)).catch(() => { /* brak serwera */ }); }, []);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [account, setAccount] = useState<string>(() => localStorage.getItem("perfo.account") || "");
   const [view, setView] = useState<View>("today");
@@ -67,6 +69,11 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <span className="brand">Perfo Daily</span>
+        {serverVersion && (
+          <span className="version muted small" title={window.perfoDesktop ? `Serwer ${serverVersion} · aplikacja desktopowa ${window.perfoDesktop.version}` : `Serwer ${serverVersion}`}>
+            v{serverVersion}{window.perfoDesktop && window.perfoDesktop.version !== serverVersion ? ` · aplikacja ${window.perfoDesktop.version}` : ""}
+          </span>
+        )}
         <select value={account} onChange={(e) => setAccount(e.target.value)} style={{ width: 160 }}>
           {accounts.map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}
         </select>

@@ -57,7 +57,7 @@ jobs:
       - name: Test instalacji aplikacji (gdzie NSIS kładzie exe)
         shell: pwsh
         run: |
-          $inst = Get-ChildItem perfo-daily/desktop/release -Filter "PerfoDailyApp-*-win-x64.exe" | Select-Object -First 1
+          $inst = Get-ChildItem desktop/release -Filter "PerfoDailyApp-*-win-x64.exe" | Select-Object -First 1
           Start-Process -FilePath $inst.FullName -ArgumentList "/S" -Wait
           Get-ChildItem "$env:LOCALAPPDATA\Programs" | Format-Table Name
           $exe = "$env:LOCALAPPDATA\Programs\perfo-daily-desktop\Perfo Daily.exe"

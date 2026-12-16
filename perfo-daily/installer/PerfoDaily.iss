@@ -14,7 +14,7 @@
 #define DesktopExe "Perfo Daily.exe"
 ; electron-builder zapisuje InstallLocation pod HKCU\Software\<GUID z appId>; GUID wyliczany w CI
 #ifndef AppGuidKey
-  #define AppGuidKey "pl.levelupstudio.perfodaily"
+  #define AppGuidKey "67c66fdd-e76a-52a5-a284-1db2307ac360"
 #endif
 #define AppInstaller "PerfoDailyApp-" + AppVersion + "-win-x64.exe"
 #define ServerPort "8000"

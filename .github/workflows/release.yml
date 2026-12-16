@@ -72,6 +72,7 @@ jobs:
   macos:
     strategy:
       fail-fast: false
+      max-parallel: 1          # dwa joby macOS naraz bywają anulowane w kolejce runnerów
       matrix:
         include:
           - runner: macos-latest
@@ -122,9 +123,12 @@ jobs:
       - name: Wersja
         id: ver
         run: echo "version=$(node -p "require('./perfo-daily/desktop/package.json').version")" >> "$GITHUB_OUTPUT"
-      - name: Scal latest-mac.yml z obu architektur (electron-updater czyta jeden plik)
+      - name: Spłaszcz artefakty i scal latest-mac.yml z obu architektur (electron-updater czyta jeden plik)
         run: |
-          cd artifacts && ls -la
+          cd artifacts
+          find . -mindepth 2 -type f -exec mv -f {} . \;
+          find . -mindepth 1 -type d -empty -delete
+          ls -la
           python3 - <<'PY'
           import glob, yaml
           files = sorted(glob.glob("latest-mac*.yml"))

@@ -37,7 +37,7 @@ def _ads_hint(err: str) -> str:
 
 def _ads_err(e: Exception) -> str:
     from ..connectors.google_ads import _short_error
-    msg = _short_error(e)
+    msg = _short_error(e) if getattr(e, "failure", None) is not None else f"{type(e).__name__}: {str(e)[:400]}"
     return msg + _ads_hint(msg)
 
 
@@ -85,9 +85,11 @@ def sync_account(db: Session, acc: Account, days: int | None = None, sources: tu
                     continue
                 try:
                     df = fn(cli, acc.customer_id, d_from, d_to)
+                    log.info("sync %s %s: %s wierszy z API", acc.key, src, len(df))
                     r = replace_rows(db, df, src, acc.key, label, user_id=user_id)
                     results.append({"source": src, "rows": r.rows, "date_min": r.date_min, "date_max": r.date_max, "warnings": r.warnings})
                 except Exception as e:
+                    db.rollback()   # błąd jednego źródła nie może blokować zapisu pozostałych
                     log.exception("sync %s", src)
                     results.append({"source": src, "error": _ads_err(e)})
 
@@ -106,6 +108,7 @@ def sync_account(db: Session, acc: Account, days: int | None = None, sources: tu
                     r = replace_rows(db, df, src, acc.key, label, user_id=user_id)
                     results.append({"source": src, "rows": r.rows, "date_min": r.date_min, "date_max": r.date_max, "warnings": r.warnings})
                 except Exception as e:
+                    db.rollback()
                     log.exception("sync %s", src)
-                    results.append({"source": src, "error": str(e)})
+                    results.append({"source": src, "error": f"{type(e).__name__}: {str(e)[:400]}"})
     return results

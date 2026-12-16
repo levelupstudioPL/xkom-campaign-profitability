@@ -111,3 +111,35 @@ def test_oauth_pkce_verifier_survives_callback(monkeypatch):
     import hashlib
     v = sent["code_verifier"]
     assert base64.urlsafe_b64encode(hashlib.sha256(v.encode()).digest()).rstrip(b"=").decode() == q["code_challenge"][0]
+
+
+def test_sync_one_source_failing_does_not_break_others(client, monkeypatch):
+    import pandas as pd
+
+    from app.connectors import google_ads
+    from app.pipeline import api_sync
+
+    monkeypatch.setattr(type(settings), "ads_configured", property(lambda self: True))
+    monkeypatch.setattr(type(settings), "ga4_configured", property(lambda self: False))
+    monkeypatch.setattr(google_ads, "client", lambda *a, **k: object())
+    day = dt.date.today() - dt.timedelta(days=1)
+    good = pd.DataFrame([{"date": day, "campaign_id": "1", "campaign_name": "C", "cost": 10.0, "impressions": 5,
+                          "clicks": 1, "conversions": 0.0, "conv_value": 0.0}])
+    monkeypatch.setattr(google_ads, "fetch_campaigns", lambda *a: good)
+
+    def boom(*a):
+        raise ValueError("zepsute dane")
+    for name in ("fetch_adgroups", "fetch_search_terms", "fetch_keywords", "fetch_products"):
+        monkeypatch.setattr(google_ads, name, boom)
+    real = api_sync.replace_rows
+
+    def flaky(db, df, src, *a, **k):
+        if src == "ads_campaign":
+            return real(db, df, src, *a, **k)
+        raise AssertionError("nie powinno dojść")
+    monkeypatch.setattr(api_sync, "replace_rows", flaky)
+    r = client.post("/api/imports/sync?account=xkom&days=3", headers=login(client))
+    assert r.status_code == 200, r.text
+    res = {x["source"]: x for x in r.json()["results"]}
+    assert res["ads_campaign"]["rows"] == 1
+    assert "zepsute dane" in res["ads_search_terms"]["error"]

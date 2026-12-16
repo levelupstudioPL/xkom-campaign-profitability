@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
+import logging
 import re
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
@@ -15,6 +17,7 @@ from ..pipeline.csv_import import REQUIRED, SOURCES, import_csv
 from ..pipeline.synthetic import generate
 from ..security import audit
 
+log = logging.getLogger("perfo.imports")
 router = APIRouter(prefix="/api/imports", tags=["imports"])
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
@@ -96,9 +99,14 @@ def sync_api(request: Request, account: str, days: int | None = None,
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "days musi być w zakresie 1–90")
     from ..pipeline.api_sync import sync_account
     results = sync_account(db, acc, days=days, user_id=user.id)
-    audit(db, request, user.id, "api_sync", "account", account, {"days": days, "results": results})
-    db.commit()
-    return {"results": results}
+    safe = json.loads(json.dumps(results, default=str))   # daty / typy numpy → tekst (log audytu to JSON)
+    try:
+        audit(db, request, user.id, "api_sync", "account", account, {"days": days, "results": safe})
+        db.commit()
+    except Exception:  # noqa: BLE001 — dane już zapisane; nie gubimy wyniku przez log audytu
+        db.rollback()
+        log.exception("audit api_sync")
+    return {"results": safe}
 
 
 @router.post("/demo")

@@ -40,12 +40,13 @@ FROM ad_group_ad
 WHERE ad_group_ad.status = 'ENABLED' AND ad_group.status = 'ENABLED' AND campaign.status = 'ENABLED'
 """
 
+# hasła tylko z kliknięciami: reguły KW wymagają kosztu lub konwersji, a bez filtra duże konto daje miliony wierszy
 SEARCH_TERMS_Q = """
 SELECT segments.date, campaign.id, ad_group.id, search_term_view.search_term, search_term_view.status,
   segments.search_term_match_type,
   metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value
 FROM search_term_view
-WHERE segments.date BETWEEN '{d_from}' AND '{d_to}' AND metrics.impressions > 0
+WHERE segments.date BETWEEN '{d_from}' AND '{d_to}' AND metrics.clicks > 0
 """
 
 KEYWORDS_Q = """

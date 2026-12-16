@@ -6,8 +6,6 @@ Każde wydanie publikuje tę listę na stronie pobierania i w opisie wydania. No
 ## 0.4.9 — 2026-12-16
 - **Serwer aktualizuje się sam (Windows):** codziennie o 6:30, przed porannym przeliczeniem, oraz kilka minut po zalogowaniu (gdy komputer był wyłączony rano). Instalacja jest cicha, serwer uruchamia się ponownie sam. Wyłączenie: `AUTO_UPDATE=false` w pliku `.env` w katalogu danych. macOS: powiadomienie o nowej wersji (podmiana ręczna, bez podpisu Apple).
 - **Historia zmian** na stronie pobierania i w opisie każdego wydania.
-
-## 0.4.8 — 2026-12-16
 - Import dużych kont (x-kom): duplikaty produktów z wielu grup reklam są sumowane już przy pobieraniu, zapis do bazy idzie paczkami.
 - Baza nie zgłasza już „database is locked” przy dużych importach (drugi zapis czeka do minuty).
 - Nie można uruchomić dwóch pobierań naraz — drugie kliknięcie pokazuje „Pobieranie już trwa”.

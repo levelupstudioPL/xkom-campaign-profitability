@@ -12,6 +12,10 @@
 #define AppPublisher "Level Up Michał Dziwniel"
 #define ServerExe "PerfoDailyServer.exe"
 #define DesktopExe "Perfo Daily.exe"
+; electron-builder zapisuje InstallLocation pod HKCU\Software\<GUID z appId>; GUID wyliczany w CI
+#ifndef AppGuidKey
+  #define AppGuidKey "pl.levelupstudio.perfodaily"
+#endif
 #define AppInstaller "PerfoDailyApp-" + AppVersion + "-win-x64.exe"
 #define ServerPort "8000"
 
@@ -77,7 +81,7 @@ Filename: "schtasks.exe"; Parameters: "/Create /F /SC ONLOGON /TN ""PerfoDaily-S
 Filename: "schtasks.exe"; Parameters: "/Create /F /SC DAILY /ST 07:00 /TN ""PerfoDaily-Daily"" /TR ""\""{app}\server\{#ServerExe}\"" --run-daily"""; Flags: runhidden; Tasks: daily
 ; start serwera i otwarcie przeglądarki po instalacji (pierwsze uruchomienie = kreator konta admina)
 Filename: "{app}\server\{#ServerExe}"; Flags: nowait postinstall skipifsilent; Description: "Uruchom serwer i otwórz Perfo Daily w przeglądarce"; Components: server
-Filename: "{localappdata}\Programs\Perfo Daily\{#DesktopExe}"; Flags: nowait postinstall skipifsilent unchecked; Description: "Uruchom aplikację Perfo Daily"; Components: app
+Filename: "{code:DesktopAppExe}"; Flags: nowait postinstall skipifsilent unchecked skipifdoesntexist; Description: "Uruchom aplikację Perfo Daily"; Components: app; Check: DesktopAppFound
 ; aktualizacja cicha (uruchomiona przez serwer z parametrem /UPDATE): serwer startuje ponownie bez przeglądarki
 Filename: "{app}\server\{#ServerExe}"; Parameters: "--no-browser"; Flags: nowait; Components: server; Check: WizardSilent
 
@@ -86,9 +90,39 @@ Filename: "schtasks.exe"; Parameters: "/Delete /F /TN ""PerfoDaily-Server"""; Fl
 Filename: "schtasks.exe"; Parameters: "/Delete /F /TN ""PerfoDaily-Daily"""; Flags: runhidden; RunOnceId: "delTaskDaily"
 Filename: "taskkill.exe"; Parameters: "/F /IM {#ServerExe}"; Flags: runhidden; RunOnceId: "killServer"
 Filename: "taskkill.exe"; Parameters: "/F /IM ""{#DesktopExe}"""; Flags: runhidden; RunOnceId: "killApp"
-Filename: "{localappdata}\Programs\Perfo Daily\Uninstall Perfo Daily.exe"; Parameters: "/S"; Flags: runhidden skipifdoesntexist; RunOnceId: "uninstApp"
+Filename: "{localappdata}\Programs\perfo-daily-desktop\Uninstall Perfo Daily.exe"; Parameters: "/S"; Flags: runhidden skipifdoesntexist; RunOnceId: "uninstApp"
+Filename: "{localappdata}\Programs\Perfo Daily\Uninstall Perfo Daily.exe"; Parameters: "/S"; Flags: runhidden skipifdoesntexist; RunOnceId: "uninstAppOld"
 
 [Code]
+// Aplikacja desktopowa instaluje się instalatorem electron-builder (oneClick, per użytkownik) do
+// %LOCALAPPDATA%\Programs\<nazwa pakietu> — czyli "perfo-daily-desktop", nie "Perfo Daily".
+// Szukamy exe w znanych miejscach i w rejestrze (InstallLocation zapisywany przez electron-builder).
+function FindDesktopAppExe(): String;
+var
+  Candidates: array of String;
+  I: Integer;
+  Loc: String;
+begin
+  Result := '';
+  SetArrayLength(Candidates, 2);
+  Candidates[0] := ExpandConstant('{localappdata}\Programs\perfo-daily-desktop\{#DesktopExe}');
+  Candidates[1] := ExpandConstant('{localappdata}\Programs\Perfo Daily\{#DesktopExe}');
+  for I := 0 to GetArrayLength(Candidates) - 1 do
+    if FileExists(Candidates[I]) then begin Result := Candidates[I]; Exit; end;
+  if RegQueryStringValue(HKCU, 'Software\{#AppGuidKey}', 'InstallLocation', Loc) then
+    if FileExists(AddBackslash(Loc) + '{#DesktopExe}') then Result := AddBackslash(Loc) + '{#DesktopExe}';
+end;
+
+function DesktopAppExe(Param: String): String;
+begin
+  Result := FindDesktopAppExe();
+end;
+
+function DesktopAppFound(): Boolean;
+begin
+  Result := FindDesktopAppExe() <> '';
+end;
+
 // Gdy instalowany jest serwer + aplikacja na tym samym komputerze, aplikacja dostaje adres serwera
 // (default-config.json obok exe) — użytkownik nie musi nic wpisywać.
 procedure CurStepChanged(CurStep: TSetupStep);

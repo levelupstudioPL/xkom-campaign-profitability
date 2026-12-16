@@ -294,15 +294,21 @@ def to_canonical(df: pd.DataFrame, source: str) -> tuple[pd.DataFrame, dict[str,
         out["ad_strength"] = out["ad_strength"].map(_norm_strength)
     if "device" in out.columns:
         out["device"] = out["device"].map(lambda x: (x or "").lower())
-    # agregacja duplikatów (np. GA4 z dodatkowym wymiarem) do klucza źródła
-    key = _key_columns(source)
-    sum_cols = [c for c in out.columns if c in NUMERIC and c not in PERCENT]
-    first_cols = [c for c in out.columns if c not in key and c not in sum_cols]
-    if out.duplicated(key).any():
-        agg = {**{c: "sum" for c in sum_cols}, **{c: "first" for c in first_cols}}
-        out = out.groupby(key, as_index=False, dropna=False).agg(agg)
+    out, merged = dedupe_to_key(out, source)
+    if merged:
         warnings.append("Zagregowano zduplikowane wiersze do klucza źródła")
     return out.reset_index(drop=True), mapping, warnings
+
+
+def dedupe_to_key(out: pd.DataFrame, source: str) -> tuple[pd.DataFrame, bool]:
+    """Agregacja duplikatów do klucza źródła (np. produkt w kilku grupach reklam tego samego dnia)."""
+    key = [c for c in _key_columns(source) if c in out.columns]
+    if not key or not out.duplicated(key).any():
+        return out, False
+    sum_cols = [c for c in out.columns if c in NUMERIC and c not in PERCENT and c not in key]
+    first_cols = [c for c in out.columns if c not in key and c not in sum_cols]
+    agg = {**{c: "sum" for c in sum_cols}, **{c: "first" for c in first_cols}}
+    return out.groupby(key, as_index=False, dropna=False).agg(agg), True
 
 
 def _norm_strength(x: str | None) -> str | None:
@@ -340,21 +346,29 @@ def replace_rows(db: Session, df: pd.DataFrame, source: str, account: str, filen
     if df.empty or "date" not in df.columns:
         res.warnings.append("Brak wierszy z danymi")
         return res
+    df, merged = dedupe_to_key(df, source)   # API też potrafi zwrócić ten sam klucz kilka razy
+    if merged:
+        res.warnings.append("Zagregowano zduplikowane wiersze do klucza źródła")
     dates = sorted(set(df["date"]))
     batch = ImportBatch(account=account, source=source, filename=filename, rows=len(df),
                         date_min=dates[0], date_max=dates[-1], warnings=res.warnings, user_id=user_id)
     db.add(batch)
     db.flush()
     db.execute(delete(model).where(model.account == account, model.date.in_(dates)))
-    records = []
-    for row in df.to_dict(orient="records"):
-        rec = {k: (None if (isinstance(v, float) and pd.isna(v)) else v) for k, v in row.items() if k in model_cols}
-        rec["account"] = account
-        rec["batch_id"] = batch.id
-        records.append(rec)
-    db.bulk_insert_mappings(model, records)
+    cols = [c for c in df.columns if c in model_cols]
+    total = 0
+    for start in range(0, len(df), 50_000):   # paczkami — przy milionach wierszy nie trzymamy wszystkiego naraz
+        chunk = df.iloc[start:start + 50_000][cols]
+        records = []
+        for row in chunk.to_dict(orient="records"):
+            rec = {k: (None if (isinstance(v, float) and pd.isna(v)) else v) for k, v in row.items()}
+            rec["account"] = account
+            rec["batch_id"] = batch.id
+            records.append(rec)
+        db.bulk_insert_mappings(model, records)
+        total += len(records)
     db.commit()
-    res.rows, res.date_min, res.date_max, res.batch_id = len(records), dates[0], dates[-1], batch.id
+    res.rows, res.date_min, res.date_max, res.batch_id = total, dates[0], dates[-1], batch.id
     return res
 
 

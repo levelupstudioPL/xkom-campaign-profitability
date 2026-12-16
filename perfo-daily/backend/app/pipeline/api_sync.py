@@ -12,6 +12,11 @@ from .csv_import import replace_rows
 
 log = logging.getLogger("perfo.sync")
 
+# Źródła z milionami wierszy (produkty × dni, landingi × kampanie × dni): reguły patrzą najwyżej ~42 dni wstecz,
+# więc przy dłuższym pobieraniu bierzemy tylko ostatnie HEAVY_MAX_DAYS — reszta to koszt bez wartości.
+HEAVY_SOURCES = ("ads_products", "ga4_landing")
+HEAVY_MAX_DAYS = 45
+
 ADS_SOURCES = ("ads_campaign", "ads_adgroup", "ads_search_terms", "ads_keywords", "ads_products")
 GA4_SOURCES = ("ga4_campaign", "ga4_landing", "ga4_device")
 
@@ -33,6 +38,12 @@ def _ads_hint(err: str) -> str:
     if "INVALID_GRANT" in e or "INSUFFICIENT" in e and "SCOPE" in e:
         return " → Rozłącz i połącz ponownie konto Google (brak uprawnienia do Google Ads)."
     return ""
+
+
+def _from_for(src: str, d_from: dt.date, d_to: dt.date) -> dt.date:
+    if src in HEAVY_SOURCES:
+        return max(d_from, d_to - dt.timedelta(days=HEAVY_MAX_DAYS - 1))
+    return d_from
 
 
 def _ads_err(e: Exception) -> str:
@@ -84,7 +95,7 @@ def sync_account(db: Session, acc: Account, days: int | None = None, sources: tu
                 if src not in wanted:
                     continue
                 try:
-                    df = fn(cli, acc.customer_id, d_from, d_to)
+                    df = fn(cli, acc.customer_id, _from_for(src, d_from, d_to), d_to)
                     log.info("sync %s %s: %s wierszy z API", acc.key, src, len(df))
                     r = replace_rows(db, df, src, acc.key, label, user_id=user_id)
                     results.append({"source": src, "rows": r.rows, "date_min": r.date_min, "date_max": r.date_max, "warnings": r.warnings})
@@ -104,7 +115,7 @@ def sync_account(db: Session, acc: Account, days: int | None = None, sources: tu
                 if src not in wanted:
                     continue
                 try:
-                    df = fn(cli, acc.ga4_property, d_from, d_to)
+                    df = fn(cli, acc.ga4_property, _from_for(src, d_from, d_to), d_to)
                     r = replace_rows(db, df, src, acc.key, label, user_id=user_id)
                     results.append({"source": src, "rows": r.rows, "date_min": r.date_min, "date_max": r.date_max, "warnings": r.warnings})
                 except Exception as e:

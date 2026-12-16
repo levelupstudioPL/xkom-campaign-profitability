@@ -115,9 +115,9 @@ def test_oauth_pkce_verifier_survives_callback(monkeypatch):
 
 def test_sync_one_source_failing_does_not_break_others(client, monkeypatch):
     import pandas as pd
+    from app.pipeline import api_sync
 
     from app.connectors import google_ads
-    from app.pipeline import api_sync
 
     monkeypatch.setattr(type(settings), "ads_configured", property(lambda self: True))
     monkeypatch.setattr(type(settings), "ga4_configured", property(lambda self: False))
@@ -143,3 +143,15 @@ def test_sync_one_source_failing_does_not_break_others(client, monkeypatch):
     res = {x["source"]: x for x in r.json()["results"]}
     assert res["ads_campaign"]["rows"] == 1
     assert "zepsute dane" in res["ads_search_terms"]["error"]
+
+
+def test_replace_rows_aggregates_duplicate_keys():
+    import pandas as pd
+    from app.pipeline.csv_import import replace_rows
+    day = dt.date.today() - dt.timedelta(days=2)
+    row = {"date": day, "campaign_id": "9", "item_id": "abc", "product_title": "P", "category": "x",
+           "cost": 1.0, "impressions": 10, "clicks": 1, "conversions": 0.0, "conv_value": 0.0}
+    df = pd.DataFrame([row, {**row, "cost": 2.0, "impressions": 5}])
+    with SessionLocal() as db:
+        r = replace_rows(db, df, "ads_products", "xkom", "test")
+    assert r.rows == 1 and any("Zagregowano" in w for w in r.warnings)

@@ -4,6 +4,7 @@ import datetime as dt
 import json
 import logging
 import re
+import threading
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from sqlalchemy import select
@@ -18,6 +19,7 @@ from ..pipeline.synthetic import generate
 from ..security import audit
 
 log = logging.getLogger("perfo.imports")
+_sync_lock = threading.Lock()   # dwa duże pobierania naraz blokowały SQLite
 router = APIRouter(prefix="/api/imports", tags=["imports"])
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
@@ -98,7 +100,12 @@ def sync_api(request: Request, account: str, days: int | None = None,
     if days is not None and not 1 <= days <= 90:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "days musi być w zakresie 1–90")
     from ..pipeline.api_sync import sync_account
-    results = sync_account(db, acc, days=days, user_id=user.id)
+    if not _sync_lock.acquire(blocking=False):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Pobieranie już trwa — poczekaj, aż się skończy (duże konto: kilka minut).")
+    try:
+        results = sync_account(db, acc, days=days, user_id=user.id)
+    finally:
+        _sync_lock.release()
     safe = json.loads(json.dumps(results, default=str))   # daty / typy numpy → tekst (log audytu to JSON)
     try:
         audit(db, request, user.id, "api_sync", "account", account, {"days": days, "results": safe})

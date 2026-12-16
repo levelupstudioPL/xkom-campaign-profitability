@@ -252,11 +252,24 @@ def fetch_keywords(cli, customer_id: str, d_from: dt.date, d_to: dt.date) -> pd.
 
 
 def fetch_products(cli, customer_id: str, d_from: dt.date, d_to: dt.date) -> pd.DataFrame:
-    out = []
+    # shopping_performance_view zwraca produkt osobno dla każdej grupy reklam — sumujemy w locie do (dzień, kampania, produkt),
+    # żeby przy dużym koncie nie trzymać milionów wierszy w pamięci
+    acc: dict[tuple, list] = {}
     for r in _rows(cli, customer_id, PRODUCTS_Q.format(d_from=d_from, d_to=d_to)):
-        out.append(dict(date=dt.date.fromisoformat(r.segments.date), campaign_id=str(r.campaign.id),
-                        item_id=str(r.segments.product_item_id), product_title=r.segments.product_title,
-                        category=r.segments.product_type_l1 or None, availability=None, product_status=None,
-                        cost=r.metrics.cost_micros / 1e6, impressions=int(r.metrics.impressions), clicks=int(r.metrics.clicks),
-                        conversions=float(r.metrics.conversions), conv_value=float(r.metrics.conversions_value)))
+        k = (r.segments.date, str(r.campaign.id), str(r.segments.product_item_id).lower())
+        m = r.metrics
+        v = acc.get(k)
+        if v is None:
+            acc[k] = [r.segments.product_title, r.segments.product_type_l1 or None, m.cost_micros, int(m.impressions),
+                      int(m.clicks), float(m.conversions), float(m.conversions_value)]
+        else:
+            v[2] += m.cost_micros
+            v[3] += int(m.impressions)
+            v[4] += int(m.clicks)
+            v[5] += float(m.conversions)
+            v[6] += float(m.conversions_value)
+    out = [dict(date=dt.date.fromisoformat(d), campaign_id=c, item_id=i, product_title=t, category=cat,
+                availability=None, product_status=None, cost=cost / 1e6, impressions=imp, clicks=clk,
+                conversions=conv, conv_value=val)
+           for (d, c, i), (t, cat, cost, imp, clk, conv, val) in acc.items()]
     return pd.DataFrame(out)

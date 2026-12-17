@@ -33,6 +33,10 @@ def main() -> None:
     logging.getLogger().addHandler(handler)
     logging.getLogger().setLevel(logging.INFO)
 
+    # sieci firmowe z inspekcją SSL (np. Fortinet): ufaj też certyfikatom z systemu — przed pierwszym połączeniem
+    from app.certs import install_bundle
+    install_bundle(settings.data_dir)
+
     if args.self_update:
         from app.routers.update import self_update
         log = logging.getLogger("perfo.update")

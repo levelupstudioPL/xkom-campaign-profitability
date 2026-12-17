@@ -3,6 +3,9 @@
 Każde wydanie publikuje tę listę na stronie pobierania i w opisie wydania. Nowa wersja = nowy wpis na górze
 (format `## <wersja> — <data>`); publikacja bez wpisu dla swojej wersji się nie uda.
 
+## 0.4.10 — 2026-12-17
+- **Sieci firmowe z inspekcją SSL (np. Fortinet):** serwer ufa też certyfikatom z systemu (Pęk kluczy macOS, magazyn certyfikatów Windows), więc logowanie Google, pobieranie danych, aktualizacje i Claude działają w biurze, gdy IT wgra certyfikat firmowy do systemu. Wyłączenie: `PERFO_SYSTEM_CERTS=0`.
+
 ## 0.4.9 — 2026-12-16
 - **Serwer aktualizuje się sam (Windows):** codziennie o 6:30, przed porannym przeliczeniem, oraz kilka minut po zalogowaniu (gdy komputer był wyłączony rano). Instalacja jest cicha, serwer uruchamia się ponownie sam. Wyłączenie: `AUTO_UPDATE=false` w pliku `.env` w katalogu danych. macOS: powiadomienie o nowej wersji (podmiana ręczna, bez podpisu Apple).
 - **Historia zmian** na stronie pobierania i w opisie każdego wydania.

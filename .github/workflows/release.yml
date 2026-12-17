@@ -98,7 +98,7 @@ jobs:
       max-parallel: 1          # dwa joby macOS naraz bywają anulowane w kolejce runnerów
       matrix:
         include:
-          - runner: macos-latest
+          - runner: macos-15        # Apple Silicon; macos-latest potrafił 15 min czekać na maszynę i był anulowany
             arch: arm64
           - runner: macos-15-intel
             arch: x64

@@ -9,6 +9,7 @@ import Status from "./views/Status";
 import Setup from "./views/Setup";
 import Reset from "./views/Reset";
 import UpdateBanner from "./views/UpdateBanner";
+import HealthBanner from "./views/HealthBanner";
 import ChangePassword from "./views/ChangePassword";
 
 type View = "today" | "status" | "history" | "rules" | "data";
@@ -28,6 +29,7 @@ export default function App() {
   const [serverVersion, setServerVersion] = useState<string>("");
   useEffect(() => { api.setupStatus().then((s) => setServerVersion(s.version)).catch(() => { /* brak serwera */ }); }, []);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [rev, setRev] = useState(0);
   const [account, setAccount] = useState<string>(() => localStorage.getItem("perfo.account") || "");
   const [view, setView] = useState<View>("today");
   const [claude, setClaude] = useState(false);
@@ -91,8 +93,9 @@ export default function App() {
       </header>
       <main className="main">
         <UpdateBanner user={user} />
+        {account && <HealthBanner user={user} account={account} onChanged={() => { loadAccounts(); setRev((r) => r + 1); }} />}
         {!account && <div className="empty">Brak dostępu do żadnego konta — poproś administratora.</div>}
-        {account && view === "today" && <Today account={account} acc={acc} user={user} canManage={canManage} claude={claude} />}
+        {account && view === "today" && <Today key={rev} account={account} acc={acc} user={user} canManage={canManage} claude={claude} />}
         {view === "status" && <Status />}
         {account && view === "history" && <History account={account} user={user} claude={claude} />}
         {account && view === "rules" && <Rules account={account} canManage={canManage} />}

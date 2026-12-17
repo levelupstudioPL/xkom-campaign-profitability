@@ -98,3 +98,9 @@ tr.off td { opacity: .5; }
 .ai-out code { cursor: pointer; }
 
 .version { margin-left: -8px; padding: 1px 7px; border: 1px solid var(--line, #e5e7eb); border-radius: 99px; white-space: nowrap; }
+.warn { color: #92400e; background: #fffbeb; border: 1px solid #fde68a; padding: 8px 10px; border-radius: 8px; margin: 8px 0; }
+.banner { margin: 0 0 10px; }
+.banner ul { margin: 6px 0 0; padding-left: 18px; }
+.banner button { margin-left: 8px; }
+button.link { background: none; border: none; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
+.tag-flag { background: #fef2f2; color: var(--critical); border-radius: 99px; padding: 1px 8px; font-size: 11px; white-space: nowrap; }

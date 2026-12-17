@@ -7,7 +7,7 @@ import re
 import threading
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..config import settings
@@ -121,6 +121,9 @@ def seed_demo(request: Request, days: int = 60, user: User = Depends(require_rol
               db: Session = Depends(get_db)):
     if settings.is_prod:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Dane demo są wyłączone w prod")
+    if db.scalar(select(func.count()).select_from(ImportBatch)):
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            "W bazie są już prawdziwe dane — demo by je wymieszało. Dane demo służą tylko do pierwszego pokazu.")
     run_date = dt.date.today() - dt.timedelta(days=1)
     counts = generate(db, run_date, days=days)
     audit(db, request, user.id, "demo_seed", detail={"days": days})

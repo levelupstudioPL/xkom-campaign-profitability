@@ -324,3 +324,14 @@ class PipelineRun(Base):
     cards_created: Mapped[int] = mapped_column(Integer, default=0)
     data_quality: Mapped[dict] = mapped_column(JSON, default=dict)
     log: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class DailyCycle(Base):
+    """Wynik porannego cyklu (sync → przeliczenie → weryfikacja) — do alertu, gdy coś się nie udało."""
+    __tablename__ = "daily_cycles"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    started_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
+    finished_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="running")   # running/ok/partial/error
+    problems: Mapped[list] = mapped_column(JSON, default=list)            # ["[xkom] ads_products: …"]
+    details: Mapped[dict] = mapped_column(JSON, default=dict)

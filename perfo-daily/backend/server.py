@@ -84,14 +84,18 @@ def main() -> None:
 
 
 def _run_daily() -> None:
-    """Codzienne zadanie: sync z API (jeśli skonfigurowany) → przeliczenie list → weryfikacja kart."""
+    """Codzienne zadanie: kopia bazy → sync z API → przeliczenie list → weryfikacja → podgląd web.
+
+    Wynik (w tym błędy poszczególnych źródeł) trafia do tabeli daily_cycles — aplikacja pokazuje alert,
+    gdy cykl się nie udał albo dawno go nie było.
+    """
     import datetime as dt
 
-    from app.models import Account
+    from app.models import Account, DailyCycle, ImportBatch
     from app.pipeline.accounts import sync_accounts_from_yaml
     from app.pipeline.api_sync import sync_account
     from app.rules.engine import run_account, verify_due
-    from sqlalchemy import select
+    from sqlalchemy import func, select
 
     from app.db import SessionLocal, init_db
 
@@ -99,23 +103,71 @@ def _run_daily() -> None:
     init_db()
     run_date = dt.date.today() - dt.timedelta(days=1)
     with SessionLocal() as db:
-        sync_accounts_from_yaml(db)
-        for acc in db.execute(select(Account)).scalars().all():
-            try:
-                for r in sync_account(db, acc):
-                    log.info("[%s] sync %s", acc.key, r)
-            except Exception:
-                log.exception("[%s] sync nieudany — liczę na danych z bazy", acc.key)
-            run = run_account(db, acc, run_date)
-            log.info("[%s] run %s: kandydatów %s, kart %s", acc.key, run.status, run.candidates, run.cards_created)
-        log.info("zweryfikowano kart: %s", verify_due(db, dt.date.today()))
-        from app import web_export
-        if web_export.web_configured():
-            try:
-                res = web_export.publish(db)
-                log.info("podgląd web: commit %s", res.get("commit"))
-            except Exception:
-                log.exception("publikacja podglądu web nieudana")
+        cycle = DailyCycle(problems=[], details={})
+        db.add(cycle)
+        db.commit()
+        problems: list[str] = []
+        details: dict = {"accounts": {}}
+        try:
+            from app.backup import backup_now
+            details["backup"] = backup_now()["name"]
+        except Exception as e:  # noqa: BLE001
+            log.exception("kopia bazy")
+            problems.append(f"kopia bazy: {e}")
+        try:
+            sync_accounts_from_yaml(db)
+            for acc in db.execute(select(Account)).scalars().all():
+                info: dict = {}
+                try:
+                    res = sync_account(db, acc)
+                    for r in res:
+                        log.info("[%s] sync %s", acc.key, r)
+                        if r.get("error") and "nieskonfigurowany" not in r["error"]:
+                            problems.append(f"[{acc.key}] {r['source']}: {r['error'][:200]}")
+                    info["sync"] = {r["source"]: (r.get("rows") if not r.get("error") else "błąd") for r in res}
+                except Exception as e:  # noqa: BLE001
+                    db.rollback()
+                    log.exception("[%s] sync nieudany — liczę na danych z bazy", acc.key)
+                    problems.append(f"[{acc.key}] pobieranie: {e}")
+                try:
+                    run = run_account(db, acc, run_date)
+                    info["run"] = {"status": run.status, "cards": run.cards_created}
+                    log.info("[%s] run %s: kandydatów %s, kart %s", acc.key, run.status, run.candidates, run.cards_created)
+                    has_data = db.scalar(select(func.count()).select_from(ImportBatch).where(ImportBatch.account == acc.key))
+                    if run.status != "ok" and has_data:   # konto jeszcze bez danych to nie awaria
+                        why = "; ".join(str(x) for x in (run.log or [])[-2:])
+                        problems.append(f"[{acc.key}] przeliczenie {run.status}" + (f": {why}" if why else ""))
+                except Exception as e:  # noqa: BLE001
+                    db.rollback()
+                    log.exception("[%s] przeliczenie", acc.key)
+                    problems.append(f"[{acc.key}] przeliczenie: {e}")
+                details["accounts"][acc.key] = info
+            details["verified"] = verify_due(db, dt.date.today())
+            log.info("zweryfikowano kart: %s", details["verified"])
+            from app import web_export
+            if web_export.web_configured():
+                try:
+                    res = web_export.publish(db)
+                    log.info("podgląd web: commit %s", res.get("commit"))
+                except Exception as e:  # noqa: BLE001
+                    log.exception("publikacja podglądu web nieudana")
+                    problems.append(f"podgląd web: {e}")
+            status = "partial" if problems else "ok"
+        except Exception as e:  # noqa: BLE001
+            db.rollback()
+            log.exception("cykl dzienny")
+            problems.append(f"cykl przerwany: {e}")
+            status = "error"
+        cycle = db.get(DailyCycle, cycle.id)
+        cycle.status, cycle.problems, cycle.details = status, problems, details
+        cycle.finished_at = dt.datetime.now(dt.UTC)
+        db.commit()
+        _after_cycle(db, cycle, log)
+
+
+def _after_cycle(db, cycle, log) -> None:
+    """Haki po cyklu (raporty mailowe itp.) — każdy błąd tylko w logu."""
+    return None
 
 
 def _launchagents(install: bool, port: int) -> None:

@@ -3,6 +3,13 @@
 Każde wydanie publikuje tę listę na stronie pobierania i w opisie wydania. Nowa wersja = nowy wpis na górze
 (format `## <wersja> — <data>`); publikacja bez wpisu dla swojej wersji się nie uda.
 
+## 0.5.0 — 2026-12-17
+- **Kopie zapasowe bazy:** codziennie przed porannym przeliczeniem (7 ostatnich) i przyciskiem „Zrób kopię teraz” (Dane, admin). Dodatkowa kopia na dysk sieciowy/OneDrive: `BACKUP_COPY_DIR` w `.env`.
+- **Dane demo:** ostrzeżenie na koncie z danymi demo i przycisk „Usuń dane demo” (usuwa tylko wygenerowane wiersze i karty z nich policzone). Generowanie demo jest zablokowane, gdy w bazie są prawdziwe dane.
+- **Kalibracja konta** (Dane): cele ROAS/CPA z rzeczywistymi wartościami z 28 dni obok, edycja marż kategorii z progiem opłacalności, lista kategorii z największym kosztem do szybkiego dodania, dni promocji jako zakresy (`2026-11-24..2026-12-01`). Naprawione: zmiana numeru usługi GA4 z ekranu konta nie była zapisywana.
+- **Alert o porannym cyklu:** baner dla leada/admina i powiadomienie w aplikacji desktopowej, gdy cykl skończył się błędem albo nie było udanego cyklu od ponad doby; lista konkretnych problemów.
+- **Trafność reguł** (Reguły): dla każdej reguły ile kart było na liście, zrobionych, odłożonych, odrzuconych (z powodami), trafność i skuteczność po weryfikacji; reguły do przeglądu na górze.
+
 ## 0.4.10 — 2026-12-17
 - **Sieci firmowe z inspekcją SSL (np. Fortinet):** serwer ufa też certyfikatom z systemu (Pęk kluczy macOS, magazyn certyfikatów Windows), więc logowanie Google, pobieranie danych, aktualizacje i Claude działają w biurze, gdy IT wgra certyfikat firmowy do systemu. Wyłączenie: `PERFO_SYSTEM_CERTS=0`.
 

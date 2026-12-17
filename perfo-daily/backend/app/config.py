@@ -106,6 +106,9 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-sonnet-5-5"
 
+    # kopie bazy: zawsze 7 ostatnich w data_dir/backups; opcjonalnie dodatkowo w tym folderze (dysk sieciowy, OneDrive)
+    backup_copy_dir: str = ""
+
     # nocna aktualizacja serwera (Windows, zadanie PerfoDaily-Update o 6:30)
     auto_update: bool = True
 

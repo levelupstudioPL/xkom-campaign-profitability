@@ -32,6 +32,22 @@ export type Rule = {
   stats: { cards: number; done: number; dismissed: number; avg_value: number; dismiss_rate: number; flagged: boolean };
 };
 
+export type Health = {
+  alert: "error" | "warning" | null; reason: string | null; cycle_id: string | null;
+  last: { started_at: string; finished_at: string | null; status: string; problems: string[]; details: Record<string, any> } | null;
+  last_ok_at: string | null; demo_accounts: string[];
+};
+export type CalibrationHints = {
+  period: { from: string; to: string; promo_days_excluded: number } | null;
+  totals: { cost: number; conv_value: number; conversions: number; roas: number | null; cpa: number | null } | null;
+  categories: { category: string; cost: number; roas: number | null; margin: number | null; break_even_roas: number | null }[];
+};
+export type RuleStat = {
+  rule_id: string; name: string; shown: number; done: number; snoozed: number; dismissed: number; open: number; expired: number;
+  reasons: Record<string, number>; improved: number; no_change: number; worse: number; value_done: number;
+  precision: number | null; hit_rate: number | null; flag: string | null;
+};
+
 let csrf: string | null = null;
 export function setCsrf(t?: string | null) { csrf = t ?? null; }
 
@@ -105,6 +121,12 @@ export const api = {
   status: (days = 7) => call<any>("GET", `/api/status?days=${days}`),
   accountConfig: (key: string) => call<any>("GET", `/api/rules/account/${encodeURIComponent(key)}`),
   updateAccount: (key: string, body: Record<string, unknown>) => call<any>("PATCH", `/api/rules/account/${encodeURIComponent(key)}`, body),
+  calibrationHints: (key: string) => call<CalibrationHints>("GET", `/api/rules/account/${encodeURIComponent(key)}/hints`),
+  health: () => call<Health>("GET", "/api/admin/health"),
+  backups: () => call<{ backups: { name: string; bytes: number; created_at: string }[]; dir: string; copy_dir: string | null }>("GET", "/api/admin/backups"),
+  backupNow: () => call<{ name: string; bytes: number; copy: string | null }>("POST", "/api/admin/backups"),
+  removeDemo: (account: string) => call<{ removed: Record<string, number>; recalculated: { status: string; cards: number } | null }>("DELETE", `/api/admin/demo?account=${encodeURIComponent(account)}`),
+  ruleStats: (account: string, days = 60) => call<{ rules: RuleStat[] }>("GET", `/api/admin/rule-stats?account=${encodeURIComponent(account)}&days=${days}`),
   users: () => call<User[]>("GET", "/api/auth/users"),
   createUser: (body: { email: string; name: string; password: string; role: string; accounts: string[] }) =>
     call<User>("POST", "/api/auth/users", body),

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type Rule } from "../api";
+import RuleQuality from "./RuleQuality";
 
 export default function Rules({ account, canManage }: { account: string; canManage: boolean }) {
   const [rules, setRules] = useState<Rule[]>([]);
@@ -36,6 +37,7 @@ export default function Rules({ account, canManage }: { account: string; canMana
       <h1>Reguły i progi — {account}</h1>
       <p className="muted small">Statystyki z ostatnich 30 dni. Reguła z ponad 40% odrzuceń jest flagowana do przeglądu. {canManage ? "Zmiana progu działa od następnego przeliczenia." : "Progi zmienia lead SEM."}</p>
       {error && <div className="error">{error}</div>}
+      {canManage && <RuleQuality account={account} />}
       {Object.entries(groups).map(([cat, rs]) => (
         <div className="panel" key={cat} style={{ marginBottom: 12 }}>
           <h2>{cat}</h2>

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import Backups from "./Backups";
+import Calibration from "./Calibration";
 import { api, ApiError, type Account, type User } from "../api";
 import GooglePanel from "./GooglePanel";
 
@@ -17,7 +19,6 @@ export default function Data({ account, acc, user, canManage, onChanged }:
   const [imports, setImports] = useState<any[]>([]);
   const [msg, setMsg] = useState<{ ok?: string; err?: string }>({});
   const [busy, setBusy] = useState(false);
-  const [cfg, setCfg] = useState<any>(null);
   const [newUser, setNewUser] = useState({ email: "", name: "", password: "", role: "specialist", accounts: "" });
   const [conn, setConn] = useState<{ ads_configured: boolean; ga4_configured: boolean; customer_id?: string | null; ga4_property?: string | null; lookback_days: number } | null>(null);
   const [syncDays, setSyncDays] = useState(30);
@@ -26,7 +27,7 @@ export default function Data({ account, acc, user, canManage, onChanged }:
     try {
       const [s, i] = await Promise.all([api.sources(), api.imports(account)]);
       setSources(s); setImports(i);
-      if (canManage) { setCfg(await api.accountConfig(account)); setConn(await api.connectors(account)); }
+      if (canManage) { setConn(await api.connectors(account)); }
     } catch (e) { setMsg({ err: e instanceof ApiError ? e.message : "Błąd" }); }
   }, [account, canManage]);
   useEffect(() => { load(); }, [load]);
@@ -68,18 +69,6 @@ export default function Data({ account, acc, user, canManage, onChanged }:
       const r = await api.sync(account, syncDays);
       setMsg({ ok: r.results.map((x: any) => "rows" in x ? `${x.source}: ${x.rows} wierszy (${x.date_min} – ${x.date_max})` : `${x.source}: BŁĄD ${x.error}`).join("\n") });
       await load();
-    } catch (e) { setMsg({ err: e instanceof ApiError ? e.message : "Błąd" }); }
-    finally { setBusy(false); }
-  };
-  const saveCfg = async () => {
-    setBusy(true);
-    try {
-      const body: any = { customer_id: cfg.customer_id, ga4_property: cfg.ga4_property, target_roas: Number(cfg.target_roas), target_cpa: Number(cfg.target_cpa),
-        monthly_budget: Number(cfg.monthly_budget), brand_pattern: cfg.brand_pattern,
-        excluded_brands: String(cfg.excluded_brands_text ?? (cfg.excluded_brands || []).join(", ")).split(",").map((s: string) => s.trim()).filter(Boolean),
-        promo_days: String(cfg.promo_days_text ?? (cfg.promo_days || []).join(", ")).split(",").map((s: string) => s.trim()).filter(Boolean),
-        default_margin: Number(cfg.default_margin) };
-      setCfg(await api.updateAccount(account, body)); setMsg({ ok: "Zapisano konfigurację konta." }); onChanged();
     } catch (e) { setMsg({ err: e instanceof ApiError ? e.message : "Błąd" }); }
     finally { setBusy(false); }
   };
@@ -132,7 +121,7 @@ export default function Data({ account, acc, user, canManage, onChanged }:
               {[3, 7, 14, 30, 60, 90].map((d) => <option key={d} value={d}>ostatnie {d} dni</option>)}
             </select>
             <button className="primary" disabled={busy || !(conn.ads_configured || conn.ga4_configured)} onClick={syncNow}>Pobierz z API</button>
-            <span className="muted small">Codziennie o 7:00 serwer sam pobiera ostatnie {conn.lookback_days} dni i przelicza listę. Pierwszy raz pobierz 90 dni.</span>
+            <span className="muted small">Codziennie o 7:00 serwer robi kopię bazy, pobiera ostatnie {conn.lookback_days} dni i przelicza listę. Pierwszy raz pobierz 90 dni.</span>
           </div>
         </div>
       )}
@@ -147,24 +136,8 @@ export default function Data({ account, acc, user, canManage, onChanged }:
         )}
       </div>
 
-      {canManage && cfg && (
-        <div className="panel" style={{ marginBottom: 12 }}>
-          <h2>Konfiguracja konta</h2>
-          <div className="row">
-            <div className="field" style={{ width: 200 }}><label>Google Ads Customer ID</label><input value={cfg.customer_id || ""} onChange={(e) => setCfg({ ...cfg, customer_id: e.target.value })} placeholder="123-456-7890" /></div>
-            <div className="field" style={{ width: 160 }}><label>GA4 property ID</label><input value={cfg.ga4_property || ""} onChange={(e) => setCfg({ ...cfg, ga4_property: e.target.value })} placeholder="123456789" /></div>
-            <div className="field" style={{ width: 120 }}><label>Cel ROAS</label><input value={cfg.target_roas} onChange={(e) => setCfg({ ...cfg, target_roas: e.target.value })} /></div>
-            <div className="field" style={{ width: 120 }}><label>Cel CPA (zł)</label><input value={cfg.target_cpa} onChange={(e) => setCfg({ ...cfg, target_cpa: e.target.value })} /></div>
-            <div className="field" style={{ width: 160 }}><label>Budżet miesięczny (zł)</label><input value={cfg.monthly_budget} onChange={(e) => setCfg({ ...cfg, monthly_budget: e.target.value })} /></div>
-            <div className="field" style={{ width: 160 }}><label>Fragment nazwy kampanii brand</label><input value={cfg.brand_pattern} onChange={(e) => setCfg({ ...cfg, brand_pattern: e.target.value })} /></div>
-            <div className="field" style={{ width: 120 }}><label>Marża domyślna</label><input value={cfg.default_margin} onChange={(e) => setCfg({ ...cfg, default_margin: e.target.value })} /></div>
-          </div>
-          <div className="field"><label>Marki wykluczane (po przecinku)</label><input value={cfg.excluded_brands_text ?? (cfg.excluded_brands || []).join(", ")} onChange={(e) => setCfg({ ...cfg, excluded_brands_text: e.target.value })} /></div>
-          <div className="field"><label>Dni promocyjne wyłączone z baseline'u (YYYY-MM-DD, po przecinku)</label><input value={cfg.promo_days_text ?? (cfg.promo_days || []).join(", ")} onChange={(e) => setCfg({ ...cfg, promo_days_text: e.target.value })} /></div>
-          <p className="muted small">Marże per kategoria: {Object.entries(cfg.category_margins || {}).map(([k, v]) => `${k} ${Math.round(Number(v) * 100)}%`).join(", ") || "brak"} (edycja w backend/app/rules/accounts.yaml lub przez API)</p>
-          <button className="primary" disabled={busy} onClick={saveCfg}>Zapisz</button>
-        </div>
-      )}
+      {canManage && <Calibration account={account} onChanged={onChanged} />}
+      {user.role === "admin" && <Backups />}
 
       {user.role === "admin" && (
         <div className="panel">

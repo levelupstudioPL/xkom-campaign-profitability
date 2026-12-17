@@ -1,0 +1,49 @@
+name: Perfo Daily — budowa macOS (wywoływana z release.yml)
+on:
+  workflow_call:
+    inputs:
+      runner:
+        type: string
+        required: true
+      arch:
+        type: string
+        required: true
+
+env:
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: perfo-daily
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Wersja
+        id: ver
+        run: echo "version=$(node -p "require('./desktop/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Zależności
+        run: pip install -r backend/requirements-dev.txt pyinstaller pillow
+      - name: Build DMG
+        run: bash installer/build-mac.sh
+      - name: Artefakt
+        uses: actions/upload-artifact@v4
+        with:
+          name: PerfoDaily-${{ steps.ver.outputs.version }}-mac-${{ inputs.arch }}
+          path: |
+            perfo-daily/release/PerfoDaily-*-mac-*.dmg
+            perfo-daily/release/PerfoDailyApp-*.zip
+            perfo-daily/release/PerfoDailyApp-*.zip.blockmap
+            perfo-daily/release/latest-mac*.yml
+          if-no-files-found: error
+          overwrite: true

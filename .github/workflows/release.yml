@@ -104,49 +104,27 @@ jobs:
             perfo-daily/desktop/release/PerfoDailyApp-*.exe.blockmap
             perfo-daily/desktop/release/latest.yml
           if-no-files-found: error
-  macos:
-    strategy:
-      fail-fast: false
-      max-parallel: 1          # dwa joby macOS naraz bywają anulowane w kolejce runnerów
-      matrix:
-        include:
-          - runner: macos-15        # Apple Silicon; macos-latest potrafił 15 min czekać na maszynę i był anulowany
-            arch: arm64
-          - runner: macos-15-intel
-            arch: x64
-    runs-on: ${{ matrix.runner }}
-    defaults:
-      run:
-        working-directory: perfo-daily
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-      - name: Wersja
-        id: ver
-        run: echo "version=$(node -p "require('./desktop/package.json').version")" >> "$GITHUB_OUTPUT"
-      - name: Zależności
-        run: pip install -r backend/requirements-dev.txt pyinstaller pillow
-      - name: Build DMG
-        run: bash installer/build-mac.sh
-      - name: Artefakt
-        uses: actions/upload-artifact@v4
-        with:
-          name: PerfoDaily-${{ steps.ver.outputs.version }}-mac-${{ matrix.arch }}
-          path: |
-            perfo-daily/release/PerfoDaily-*-mac-*.dmg
-            perfo-daily/release/PerfoDailyApp-*.zip
-            perfo-daily/release/PerfoDailyApp-*.zip.blockmap
-            perfo-daily/release/latest-mac*.yml
-          if-no-files-found: error
+  # macOS: maszyny Mac ARM GitHuba bywają chwilowo niedostępne (zadanie czeka 15 min i jest anulowane) —
+  # dlatego ARM ma automatyczną drugą próbę, zanim powstanie wydanie.
+  mac_x64:
+    uses: ./.github/workflows/perfo-mac-build.yml
+    with: {runner: macos-15-intel, arch: x64}
+  mac_arm64:
+    uses: ./.github/workflows/perfo-mac-build.yml
+    with: {runner: macos-15, arch: arm64}
+  mac_x64_retry:
+    needs: [mac_x64]
+    if: always() && needs.mac_x64.result != 'success'
+    uses: ./.github/workflows/perfo-mac-build.yml
+    with: {runner: macos-15-intel, arch: x64}
+  mac_arm64_retry:
+    needs: [mac_arm64]
+    if: always() && needs.mac_arm64.result != 'success'
+    uses: ./.github/workflows/perfo-mac-build.yml
+    with: {runner: macos-14, arch: arm64}
 
   release:
-    needs: [installer, macos]
+    needs: [installer, mac_x64, mac_x64_retry, mac_arm64, mac_arm64_retry]
     if: always() && needs.installer.result == 'success' && (startsWith(github.ref, 'refs/tags/perfo-v') || github.event.inputs.publish == 'true')
     runs-on: ubuntu-latest
     steps:

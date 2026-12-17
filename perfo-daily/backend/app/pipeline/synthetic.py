@@ -8,7 +8,18 @@ import random
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
-from ..models import AdsAdGroupDaily, AdsCampaignDaily, AdsKeywordDaily, AdsProductDaily, AdsSearchTermDaily, Ga4CampaignDaily, Ga4DeviceDaily, Ga4LandingDaily
+from ..models import (
+    AdsAdGroupDaily,
+    AdsAssetGroupDaily,
+    AdsCampaignDaily,
+    AdsChangeEvent,
+    AdsKeywordDaily,
+    AdsProductDaily,
+    AdsSearchTermDaily,
+    Ga4CampaignDaily,
+    Ga4DeviceDaily,
+    Ga4LandingDaily,
+)
 
 CAMPAIGNS = {
     "xkom": [
@@ -41,6 +52,61 @@ SEARCH_TERMS_BAD = ["tani laptop używany", "darmowe gry", "jak naprawić laptop
                     "sterowniki do drukarki", "instrukcja obsługi lodówki", "media expert laptopy", "allegro monitor"]
 
 
+# (konto, kampania) → ile dni temu zmieniono kampanię; od zmiany przychód spada (REC-STRAT-CHG-01)
+CHANGE_DROP = {("neonet", "201"): 6}
+# grupy plików PMax: (konto, kampania) → [(id, nazwa, siła, problem)]
+ASSET_GROUPS = {
+    ("xkom", "102"): [("10201", "Laptopy RTX 50", "POOR", "weak"), ("10202", "Laptopy 14 cali", "EXCELLENT", None)],
+    ("xkom", "107"): [("10701", "Kable i adaptery", "GOOD", "no_conv"), ("10702", "Ładowarki", "GOOD", None)],
+    ("neonet", "202"): [("20201", "TV 65 i więcej", "GOOD", "below_be"), ("20202", "TV 43-55", "GOOD", "roas_drop")],
+}
+
+
+def _pmax_and_changes(acc: str, run_date: dt.date, days: int, rng: random.Random, out: dict) -> None:
+    """Grupy plików PMax (koszt dzielony z kampanii) i historia zmian — dane do reguł PMAX i CHG."""
+    camp = {r["campaign_id"]: r for r in out[AdsCampaignDaily] if r["date"] == run_date}
+    by_day: dict[tuple, dict] = {(r["campaign_id"], r["date"]): r for r in out[AdsCampaignDaily]}
+    for (a, cid), groups in ASSET_GROUPS.items():
+        if a != acc or cid not in camp:
+            continue
+        for i in range(days - 1, -1, -1):
+            d = run_date - dt.timedelta(days=i)
+            c = by_day.get((cid, d))
+            if not c:
+                continue
+            for j, (gid, gname, strength, problem) in enumerate(groups):
+                share = 0.6 if j == 0 else 0.4
+                cost = c["cost"] * share
+                conv = c["conversions"] * share
+                value = c["conv_value"] * share
+                if problem == "no_conv" and i <= 13:
+                    conv, value = 0.0, 0.0
+                if problem == "below_be":
+                    value *= 0.55
+                if problem == "roas_drop" and i <= 13:
+                    value *= 0.5
+                out[AdsAssetGroupDaily].append(dict(
+                    date=d, account=acc, campaign_id=cid, campaign_name=c["campaign_name"], asset_group_id=gid,
+                    asset_group_name=gname, status="ENABLED", ad_strength=strength, cost=round(cost, 2),
+                    impressions=int(c["impressions"] * share), clicks=int(c["clicks"] * share),
+                    conversions=round(conv, 2), conv_value=round(value, 2)))
+    for (a, cid), ago in CHANGE_DROP.items():
+        if a != acc:
+            continue
+        d = run_date - dt.timedelta(days=ago)
+        out[AdsChangeEvent].append(dict(
+            date=d, account=acc, change_id=f"customers/1/changeEvents/{d:%Y%m%d}~{cid}", changed_at=f"{d} 14:05:00",
+            campaign_id=cid, ad_group_id=None, resource_type="CAMPAIGN", operation="UPDATE",
+            changed_fields="maximize_conversion_value.target_roas", user_email="specjalista@example.com",
+            client_type="GOOGLE_ADS_WEB_CLIENT"))
+    # automat Google — nie powinien liczyć się jako zmiana człowieka
+    d = run_date - dt.timedelta(days=4)
+    out[AdsChangeEvent].append(dict(
+        date=d, account=acc, change_id=f"customers/1/changeEvents/{d:%Y%m%d}~auto", changed_at=f"{d} 03:00:00",
+        campaign_id=next(iter(camp), None), ad_group_id=None, resource_type="AD_GROUP_CRITERION", operation="UPDATE",
+        changed_fields="cpc_bid_micros", user_email=None, client_type="GOOGLE_ADS_AUTOMATED_RULE"))
+
+
 def _rng(seed: str) -> random.Random:
     return random.Random(seed)
 
@@ -49,7 +115,7 @@ def generate(db: Session, run_date: dt.date, days: int = 60, accounts: tuple[str
     counts: dict[str, int] = {}
     for acc in accounts:
         for model in (AdsCampaignDaily, AdsAdGroupDaily, AdsSearchTermDaily, AdsKeywordDaily, AdsProductDaily,
-                      Ga4CampaignDaily, Ga4LandingDaily, Ga4DeviceDaily):
+                      Ga4CampaignDaily, Ga4LandingDaily, Ga4DeviceDaily, AdsAssetGroupDaily, AdsChangeEvent):
             db.execute(delete(model).where(model.account == acc))
         rows = _generate_account(acc, run_date, days)
         for model, recs in rows.items():
@@ -62,7 +128,7 @@ def generate(db: Session, run_date: dt.date, days: int = 60, accounts: tuple[str
 def _generate_account(acc: str, run_date: dt.date, days: int) -> dict:
     rng = _rng(f"{acc}-{run_date}")
     out = {m: [] for m in (AdsCampaignDaily, AdsAdGroupDaily, AdsSearchTermDaily, AdsKeywordDaily, AdsProductDaily,
-                          Ga4CampaignDaily, Ga4LandingDaily, Ga4DeviceDaily)}
+                          Ga4CampaignDaily, Ga4LandingDaily, Ga4DeviceDaily, AdsAssetGroupDaily, AdsChangeEvent)}
     for cid, name, ctype, strat, troas, budget, cost_pd, roas_real, aov, problem in CAMPAIGNS[acc]:
         cat = _cat(name)
         for i in range(days - 1, -1, -1):
@@ -114,6 +180,9 @@ def _generate_account(acc: str, run_date: dt.date, days: int) -> dict:
                 cost *= 1.7
                 clicks = int(clicks * 1.6)
                 impressions = int(impressions * 1.6)
+            if (acc, cid) in CHANGE_DROP and days_ago <= CHANGE_DROP[(acc, cid)] - 1:
+                purchases = int(purchases * 0.45)   # spadek po zmianie w kampanii (REC-STRAT-CHG-01)
+                revenue = purchases * aov
             conversions = purchases * rng.uniform(0.9, 1.15)
             if days_ago <= 1 and acc == "xkom" and cid == "101":
                 conversions = purchases * 1.6  # rozbieżność trackingu (REC-TRK-02)
@@ -191,6 +260,7 @@ def _generate_account(acc: str, run_date: dt.date, days: int) -> dict:
                         category=cat, availability=avail, product_status="approved",
                         cost=round(cost * share, 2), impressions=int(impressions * share * (0.3 if p == 5 else 1)),
                         clicks=int(clicks * share), conversions=round(pconv, 2), conv_value=round(pconv * aov, 2)))
+    _pmax_and_changes(acc, run_date, days, rng, out)
     return out
 
 

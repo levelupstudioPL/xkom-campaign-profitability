@@ -109,6 +109,12 @@ class Settings(BaseSettings):
     # kopie bazy: zawsze 7 ostatnich w data_dir/backups; opcjonalnie dodatkowo w tym folderze (dysk sieciowy, OneDrive)
     backup_copy_dir: str = ""
 
+    # P1-4: ceny konkurencji z monitoringu cen (login/hasło jak do dashboardu)
+    price_monitor_url: str = "https://poetic-marzipan-97fb3c.netlify.app"
+    price_monitor_user: str = ""
+    price_monitor_password: str = ""
+    price_monitor_accounts: str = "xkom"     # konta, których SKU są w monitoringu
+
     # nocna aktualizacja serwera (Windows, zadanie PerfoDaily-Update o 6:30)
     auto_update: bool = True
 

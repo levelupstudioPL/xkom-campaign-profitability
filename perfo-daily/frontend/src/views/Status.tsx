@@ -8,7 +8,7 @@ type AccStatus = {
   run: { date: string; status: string; started_at: string; finished_at?: string; candidates: number; cards: number; log: string[] } | null;
   list: { run_date: string | null; shortlist: number; handled: number; open_critical: number; open: number; done: number; snoozed: number; dismissed: number; value_open: number; value_done: number };
   team: { name: string; done: number; snoozed: number; dismissed: number; value_done: number; last_at: string | null }[];
-  verification: { improved: number; no_change: number; no_data: number; recovered_pln_per_day: number; pending: number };
+  verification: { improved: number; no_change: number; worse?: number; no_data: number; recovered_pln_per_day: number; pending: number };
   flagged_rules: { rule_id: string; name: string; dismiss_rate: number }[];
 };
 
@@ -17,7 +17,7 @@ const LEVEL: Record<string, { label: string; cls: string }> = {
 };
 const SRC: Record<string, string> = {
   ads_campaign: "Ads kampanie", ads_adgroup: "Ads grupy", ads_search_terms: "Ads hasła", ads_keywords: "Ads słowa",
-  ads_products: "Ads produkty", ga4_campaign: "GA4 kampanie", ga4_landing: "GA4 landing", ga4_device: "GA4 urządzenia",
+  ads_products: "Ads produkty", ads_asset_groups: "Ads PMax grupy", ads_changes: "Ads historia zmian", ga4_campaign: "GA4 kampanie", ga4_landing: "GA4 landing", ga4_device: "GA4 urządzenia",
 };
 
 export default function Status() {
@@ -95,7 +95,7 @@ function AccountPanel({ a }: { a: AccStatus }) {
         </div>
         <div className="kpi">
           <span className="l">Weryfikacje 30 dni</span>
-          <div className="v" style={{ fontSize: 15 }}><span style={{ color: "var(--good)" }}>{a.verification.improved} ✓</span> · {a.verification.no_change} bez zmian · {a.verification.no_data} b/d</div>
+          <div className="v" style={{ fontSize: 15 }}><span style={{ color: "var(--good)" }}>{a.verification.improved} ✓</span> · {a.verification.no_change} bez zmian{a.verification.worse ? <> · <span style={{ color: "var(--critical)" }}>{a.verification.worse} gorzej</span></> : null} · {a.verification.no_data} b/d</div>
           <div className="muted small">odzyskano {pln(a.verification.recovered_pln_per_day)}/dzień · {a.verification.pending} czeka</div>
         </div>
       </div>

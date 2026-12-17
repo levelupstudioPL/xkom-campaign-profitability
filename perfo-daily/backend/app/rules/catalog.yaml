@@ -739,3 +739,174 @@ rules:
     cooldown_days: 1
     verify_after_days: 2
     verify: {metric: sessions_change_dod, direction: up}
+
+  # ============================================================== PERFORMANCE MAX (P1-1)
+  - id: REC-PMAX-01
+    name: PMax — słaba siła grupy plików przy dużym wydatku
+    category: CONT
+    level: asset_group
+    window_days: 14
+    severity: medium
+    enabled: true
+    params: {min_cost_day: 150, uplift: 0.05}
+    condition: "weak_strength and is_enabled and cost_per_day_w >= @min_cost_day"
+    value: "cost_per_day_w * @uplift"
+    title: "PMax {asset_group_name}: siła reklamy {ad_strength} przy {cost_per_day_w:pln}/dzień"
+    summary: "Grupa plików {asset_group_name} w {campaign_name} ma siłę reklamy {ad_strength}. Google pokazuje ją w mniejszej liczbie formatów, a wydaje {cost_per_day_w:pln} dziennie ({share_of_campaign_cost:pct} kampanii)."
+    evidence:
+      - {label: "Siła reklamy", col: ad_strength, source: Ads}
+      - {label: "Koszt / dzień (14 dni)", col: cost_per_day_w, unit: pln, source: Ads}
+      - {label: "ROAS 14 dni", col: roas_w, unit: n1, baseline: roas_b14, source: Ads}
+      - {label: "Udział w koszcie kampanii", col: share_of_campaign_cost, unit: pct, source: Ads}
+    action:
+      steps:
+        - "Uzupełnij grupę: 15 nagłówków, 5 długich nagłówków, 5 tekstów reklamy (różne korzyści: cena, dostawa, raty, gwarancja)."
+        - "Dodaj obrazy we wszystkich proporcjach (1:1, 1,91:1, 4:5), logo kwadratowe i poziome oraz co najmniej 1 wideo."
+        - "Sprawdź sygnały odbiorców i wyszukiwane hasła grupy — czy pasują do kategorii."
+      deep_link: asset_group
+      llm_suggest: rsa_headlines
+    cooldown_days: 14
+    verify_after_days: 14
+    verify: {metric: roas_w, direction: up}
+
+  - id: REC-PMAX-02
+    name: PMax — grupa plików poniżej break-even
+    category: KOSZT
+    level: asset_group
+    window_days: 14
+    severity: high
+    enabled: true
+    params: {min_cost_w: 2000}
+    min_sample: {clicks_w: 100}
+    condition: "roas_w < break_even_roas and cost_w > @min_cost_w and conversions_w > 0 and is_enabled"
+    value: "(break_even_roas - roas_w) * cost_per_day_w / break_even_roas"
+    title: "PMax {asset_group_name}: ROAS {roas_w:n1} poniżej break-even {break_even_roas:n1}"
+    summary: "{asset_group_name} ({campaign_name}) wydała {cost_w:pln} w 14 dni przy ROAS {roas_w:n1}; przy marży {margin:pct} grupa zarabia dopiero od {break_even_roas:n1}."
+    evidence:
+      - {label: "ROAS 14 dni", col: roas_w, unit: n1, baseline: roas_b14, source: Ads}
+      - {label: "Break-even ROAS", col: break_even_roas, unit: n1, source: konfiguracja}
+      - {label: "Koszt 14 dni", col: cost_w, unit: pln, source: Ads}
+      - {label: "Konwersje 14 dni", col: conversions_w, unit: n1, source: Ads}
+    action:
+      steps:
+        - "Sprawdź grupy produktów (listing groups) tej grupy plików — wyklucz produkty bez sprzedaży lub z niską marżą."
+        - "Jeśli grupa łączy różne kategorie, rozdziel ją, żeby docelowy ROAS dało się ustawić per kategoria."
+        - "Rozważ podniesienie docelowego ROAS kampanii o 10–15% i obserwację przez 14 dni."
+      deep_link: asset_group
+    cooldown_days: 14
+    verify_after_days: 14
+    verify: {metric: roas_w, direction: up}
+
+  - id: REC-PMAX-03
+    name: PMax — grupa plików wydaje bez konwersji
+    category: KOSZT
+    level: asset_group
+    window_days: 14
+    severity: high
+    enabled: true
+    params: {min_cost_w: 1500}
+    condition: "conversions_w == 0 and cost_w > @min_cost_w and is_enabled"
+    value: "cost_per_day_w"
+    title: "PMax {asset_group_name}: {cost_w:pln} w 14 dni, 0 konwersji"
+    summary: "Grupa plików {asset_group_name} w {campaign_name} nie przyniosła konwersji od 14 dni (baseline: {conversions_b14:n1} konwersji w 14 dni wcześniej)."
+    evidence:
+      - {label: "Koszt 14 dni", col: cost_w, unit: pln, source: Ads}
+      - {label: "Konwersje 14 dni", col: conversions_w, unit: n1, baseline: conversions_b14, source: Ads}
+      - {label: "Kliknięcia 14 dni", col: clicks_w, unit: int, source: Ads}
+    action:
+      steps:
+        - "Sprawdź, czy produkty z grup produktów są dostępne i zatwierdzone w Merchant Center."
+        - "Sprawdź strony docelowe grupy (final URL) — czy działają i mają produkty."
+        - "Jeśli wszystko działa: wstrzymaj grupę albo zawęź jej grupy produktów do bestsellerów."
+      deep_link: asset_group
+    cooldown_days: 7
+    verify_after_days: 14
+    verify: {metric: conversions_w, direction: up}
+
+  - id: REC-PMAX-04
+    name: PMax — spadek ROAS grupy plików
+    category: STRAT
+    level: asset_group
+    window_days: 14
+    severity: medium
+    enabled: true
+    params: {drop: -0.35, min_cost_w: 2000}
+    min_sample: {conversions_b14: 10}
+    condition: "roas_change_vs_b14 < @drop and cost_w > @min_cost_w and is_enabled"
+    value: "(roas_b14 - roas_w) * cost_per_day_w * margin"
+    title: "PMax {asset_group_name}: ROAS {roas_change_vs_b14:pct} vs poprzednie 14 dni"
+    summary: "ROAS grupy {asset_group_name} spadł z {roas_b14:n1} do {roas_w:n1} przy koszcie {cost_per_day_w:pln}/dzień. Sprawdź, co się zmieniło: produkty, ceny, sygnały odbiorców, budżet kampanii."
+    evidence:
+      - {label: "ROAS 14 dni", col: roas_w, unit: n1, baseline: roas_b14, source: Ads}
+      - {label: "Koszt / dzień", col: cost_per_day_w, unit: pln, source: Ads}
+      - {label: "Konwersje 14 dni", col: conversions_w, unit: n1, baseline: conversions_b14, source: Ads}
+    action:
+      steps:
+        - "Porównaj grupy produktów sprzed i po spadku (Ads → Produkty, filtr kampanii)."
+        - "Sprawdź historię zmian kampanii (docelowy ROAS, budżet, sygnały)."
+        - "Sprawdź ceny głównych produktów vs konkurencja (karta cenowa, jeśli jest)."
+      deep_link: asset_group
+    cooldown_days: 14
+    verify_after_days: 14
+    verify: {metric: roas_w, direction: up}
+
+  # ============================================================== ZMIANY W KAMPANIACH (P1-3)
+  - id: REC-STRAT-CHG-01
+    name: Spadek przychodu po zmianie w kampanii
+    category: STRAT
+    level: campaign
+    window_days: 7
+    severity: high
+    enabled: true
+    params: {min_days: 3, max_days: 14, drop: -0.3, min_revenue_day: 1000}
+    condition: "days_since_change >= @min_days and days_since_change <= @max_days and revenue_change_after_change < @drop and revenue_per_day_before_change > @min_revenue_day and not is_brand"
+    value: "(revenue_per_day_before_change - revenue_per_day_after_change) * margin"
+    title: "Po zmianie z {last_change_date} przychód {revenue_change_after_change:pct}"
+    summary: "{campaign_name}: {last_change_at} {last_change_user} zmienił(a) {last_change_fields}. Przez {days_after_change:int} dni od zmiany przychód spadł z {revenue_per_day_before_change:pln} do {revenue_per_day_after_change:pln} dziennie (koszt {cost_per_day_before_change:pln} → {cost_per_day_after_change:pln})."
+    evidence:
+      - {label: "Przychód / dzień po zmianie", col: revenue_per_day_after_change, unit: pln, baseline: revenue_per_day_before_change, source: GA4}
+      - {label: "Koszt / dzień po zmianie", col: cost_per_day_after_change, unit: pln, baseline: cost_per_day_before_change, source: Ads}
+      - {label: "Dni od zmiany", col: days_since_change, unit: int, source: Ads}
+      - {label: "Zmian w 7 dni", col: changes_7d, unit: int, source: Ads}
+    action:
+      steps:
+        - "Otwórz historię zmian kampanii i sprawdź, co dokładnie zmieniono ({last_change_fields})."
+        - "Jeśli zmiana nie była częścią planu (np. test), cofnij ją albo skonsultuj z autorem ({last_change_user})."
+        - "Jeśli zmiana była celowa (strategia stawek uczy się 1–2 tygodnie), odłóż kartę na 7 dni."
+      deep_link: change_history
+    cooldown_days: 7
+    verify_after_days: 7
+    verify: {metric: revenue_per_day_w, direction: up}
+
+  # ============================================================== CENY KONKURENCJI (P1-4)
+  - id: REC-CENA-01
+    name: Produkt nierentowny i droższy od konkurencji
+    category: CENA
+    level: product
+    window_days: 7
+    severity: high
+    enabled: true
+    params: {min_gap: 0.05, min_cost_7d: 150}
+    min_sample: {clicks_w: 20}
+    condition: "has_price_data and diff_pct >= @min_gap and cost_w > @min_cost_7d and roas_w < break_even_roas"
+    value: "(break_even_roas - roas_w.fillna(0)) * cost_per_day_w / break_even_roas"
+    title: "{product_title}: x-kom drożej o {diff_pct:pct} niż {cheapest_shop}, ROAS {roas_w:n1}"
+    summary: "{product_title} ({item_id}) kosztuje {own_price:pln}, a w {cheapest_shop} {cheapest_price:pln}{promo_note}. Reklama wydała {cost_w:pln} w 7 dni przy ROAS {roas_w:n1} (próg {break_even_roas:n1}) — klienci klikają i kupują taniej gdzie indziej."
+    evidence:
+      - {label: "Cena x-kom", col: own_price, unit: pln, source: monitoring cen}
+      - {label: "Najtańsza konkurencja", col: cheapest_price, unit: pln, source: monitoring cen}
+      - {label: "Różnica", col: diff_pct, unit: pct, source: monitoring cen}
+      - {label: "Koszt 7 dni", col: cost_w, unit: pln, source: Ads}
+      - {label: "ROAS 7 dni", col: roas_w, unit: n1, baseline: break_even_roas, source: Ads}
+    action:
+      steps:
+        - "Zgłoś do pricingu: SKU {item_id}, x-kom {own_price:pln} vs {cheapest_shop} {cheapest_price:pln} ({diff_pct:pct})."
+        - "Do czasu wyrównania ceny obniż priorytet produktu (osobna grupa produktów z niższym docelowym ROAS-em lub wykluczenie)."
+        - "Jeśli konkurencja ma cenę promocyjną, odłóż kartę na 7 dni zamiast zmieniać ceny."
+      deep_link: products
+      copy_items: ["item_id"]
+    cooldown_days: 7
+    verify_after_days: 7
+    verify: {metric: roas_w, direction: up}
+    group_by: campaign_id
+    group_title: "Produkty droższe od konkurencji i nierentowne w {campaign_name}: {n:int}"

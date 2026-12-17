@@ -35,6 +35,7 @@ FRAME_BUILDERS = {
     "search_term": M.search_term_frame,
     "keyword": M.keyword_frame,
     "product": M.product_frame,
+    "asset_group": M.asset_group_frame,
 }
 OBJECT_ID = {
     "account": ("account", "account"),
@@ -45,6 +46,7 @@ OBJECT_ID = {
     "search_term": ("search_term", "search_term"),
     "keyword": ("keyword_id", "keyword"),
     "product": ("item_id", "product_title"),
+    "asset_group": ("asset_group_id", "asset_group_name"),
 }
 
 
@@ -286,6 +288,10 @@ def _deep_link(acc: Account, rule: Rule, c: Candidate) -> str | None:
         return f"{base}/keywords?__c={cid}&campaignId={camp}"
     if kind == "products":
         return f"{base}/products?__c={cid}&campaignId={camp}"
+    if kind == "asset_group":
+        return f"{base}/assetgroups?__c={cid}&campaignId={camp}"
+    if kind == "change_history":
+        return f"{base}/changehistory?__c={cid}&campaignId={camp}"
     if kind == "landing":
         return f"{base}/landingpages?__c={cid}&campaignId={camp}"
     return f"{base}/overview?__c={cid}"
@@ -462,14 +468,67 @@ def run_account(db: Session, acc: Account, run_date: dt.date, catalog: list[Rule
 
 # ---------------------------------------------------------------- weryfikacja po N dniach
 
+CONTROL_MIN_OBJECTS = 5
+
+
+def _metric_map(df: pd.DataFrame, id_col: str, metric: str) -> dict[str, float]:
+    if df is None or df.empty or id_col not in df.columns or metric not in df.columns:
+        return {}
+    out = {}
+    for k, v in zip(df[id_col].astype(str), pd.to_numeric(df[metric], errors="coerce"), strict=True):
+        if v is not None and not pd.isna(v) and math.isfinite(v):
+            out[k] = float(v)
+    return out
+
+
+def _control_ratio(before: dict[str, float], after: dict[str, float], exclude: set[str]) -> tuple[float | None, int]:
+    """P2-4: mediana zmiany metryki (po / przed) dla porównywalnych obiektów, których nikt nie ruszał.
+    Usuwa wpływ sezonowości (grudzień!) i zmian w całym koncie z oceny pojedynczej poprawki."""
+    ratios = [after[k] / before[k] for k in before.keys() & after.keys()
+              if k not in exclude and before[k] > 0 and after[k] >= 0]
+    if len(ratios) < CONTROL_MIN_OBJECTS:
+        return None, len(ratios)
+    ratios.sort()
+    mid = len(ratios) // 2
+    med = ratios[mid] if len(ratios) % 2 else (ratios[mid - 1] + ratios[mid]) / 2
+    return (med if med > 0 else None), len(ratios)
+
+
+def _changes_for(db: Session, card: Card, since: dt.date, until: dt.date) -> dict | None:
+    """P1-3: czy w Google Ads była zmiana w kampanii/grupie karty od oznaczenia „Zrobione”."""
+    from ..models import AdsChangeEvent
+    if not card.campaign_id:
+        return None
+    q = select(AdsChangeEvent).where(AdsChangeEvent.account == card.account, AdsChangeEvent.date >= since,
+                                     AdsChangeEvent.date <= until, AdsChangeEvent.campaign_id == card.campaign_id)
+    if card.object_level == "adgroup" and not card.object_id.startswith("group:"):
+        q = q.where((AdsChangeEvent.ad_group_id == card.object_id) | (AdsChangeEvent.ad_group_id.is_(None)))
+    rows = db.execute(q.order_by(AdsChangeEvent.changed_at)).scalars().all()
+    rows = [r for r in rows if (r.client_type or "OTHER") in M._HUMAN_CLIENTS]
+    if not rows:
+        return {"found": False}
+    return {"found": True, "count": len(rows), "first_at": rows[0].changed_at,
+            "users": sorted({r.user_email for r in rows if r.user_email})[:5],
+            "fields": sorted({f.strip() for r in rows for f in (r.changed_fields or "").split(",") if f.strip()})[:10]}
+
+
 def verify_due(db: Session, today: dt.date) -> int:
-    """Dla kart 'done' z verify_due <= today: policz metrykę po i zapisz wynik."""
+    """Dla kart 'done' z verify_due <= today: metryka po vs przed, skorygowana o grupę kontrolną (P2-4),
+    plus informacja, czy w Ads faktycznie zrobiono zmianę (P1-3)."""
     due = db.execute(select(Card).where(Card.status == "done", Card.verify_due.is_not(None),
                                         Card.verify_due <= today, Card.verify_result.is_(None))).scalars().all()
     if not due:
         return 0
     catalog = {r.id: r for r in load_catalog()}
-    cache: dict[tuple[str, str], pd.DataFrame] = {}
+    cache: dict[tuple[str, str, dt.date], pd.DataFrame] = {}
+
+    def frame(acc: Account, level: str, d: dt.date) -> pd.DataFrame:
+        key = (acc.key, level, d)
+        if key not in cache:
+            raw = M.load_frames(db, acc, d)
+            cache[key] = FRAME_BUILDERS[level](raw) if raw.has_ads else pd.DataFrame()
+        return cache[key]
+
     n = 0
     for card in due:
         rule = catalog.get(card.rule_id)
@@ -480,33 +539,40 @@ def verify_due(db: Session, today: dt.date) -> int:
             card.verify_result = {"status": "skipped", "reason": "brak metryki weryfikacji"}
             n += 1
             continue
-        key = (acc.key, rule.level)
-        if key not in cache:
-            frames_raw = M.load_frames(db, acc, today)
-            cache[key] = FRAME_BUILDERS[rule.level](frames_raw) if frames_raw.has_ads else pd.DataFrame()
-        df = cache[key]
         id_col, _ = OBJECT_ID[rule.level]
-        after = None
-        if not df.empty and id_col in df.columns and not card.object_id.startswith("group:"):
-            sub = df[df[id_col].astype(str) == card.object_id]
-            if not sub.empty and metric in sub.columns:
-                val = sub.iloc[0][metric]
-                after = None if pd.isna(val) else float(val)
+        df_after = frame(acc, rule.level, today)
+        after_map = _metric_map(df_after, id_col, metric)
+        after = None if card.object_id.startswith("group:") else after_map.get(card.object_id)
+        done_on = (card.status_at.date() if card.status_at else card.run_date)
+        change = _changes_for(db, card, done_on, today)
         if after is None or before is None:
             card.verify_result = {"status": "no_data", "metric": metric, "before": before, "after": after,
-                                  "checked_on": today.isoformat()}
+                                  "checked_on": today.isoformat(), "change": change}
+            n += 1
+            continue
+        # grupa kontrolna: te same obiekty w dniu karty i dziś, bez obiektów z kartami „Zrobione” w tym czasie
+        touched = {str(x) for x in db.execute(select(Card.object_id).where(
+            Card.account == acc.key, Card.object_level == rule.level, Card.status == "done",
+            Card.run_date >= card.run_date - dt.timedelta(days=7), Card.run_date <= today)).scalars().all()}
+        touched.add(card.object_id)
+        before_map = _metric_map(frame(acc, rule.level, card.run_date), id_col, metric)
+        ratio, n_ctrl = _control_ratio(before_map, after_map, touched)
+        adjusted = after / ratio if ratio else after
+        if direction == "up":
+            improved, worse = adjusted > before * 1.05, adjusted < before * 0.95
+        elif direction == "down":
+            improved, worse = adjusted < before * 0.95, adjusted > before * 1.05
+        elif direction == "down_abs":
+            improved, worse = abs(adjusted) < abs(before) * 0.95, abs(adjusted) > abs(before) * 1.05
         else:
-            if direction == "up":
-                improved = after > before * 1.05
-            elif direction == "down":
-                improved = after < before * 0.95
-            elif direction == "down_abs":
-                improved = abs(after) < abs(before) * 0.95
-            else:
-                improved = after != before
-            card.verify_result = {"status": "improved" if improved else "no_change", "metric": metric,
-                                  "before": before, "after": after, "checked_on": today.isoformat(),
-                                  "recovered_pln_per_day": round(card.value_pln, 2) if improved else 0.0}
+            improved, worse = adjusted != before, False
+        status = "improved" if improved else ("worse" if worse else "no_change")
+        card.verify_result = {
+            "status": status, "metric": metric, "before": before, "after": after,
+            "control": {"ratio": round(ratio, 3), "objects": n_ctrl, "adjusted_after": round(adjusted, 4)} if ratio
+            else {"ratio": None, "objects": n_ctrl, "note": "za mało porównywalnych obiektów — ocena bez korekty"},
+            "change": change, "checked_on": today.isoformat(),
+            "recovered_pln_per_day": round(card.value_pln, 2) if improved else 0.0}
         n += 1
     db.commit()
     return n

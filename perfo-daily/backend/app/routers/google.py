@@ -29,6 +29,10 @@ _ENV_KEYS = {
     "github_web_token": "GITHUB_WEB_TOKEN",
     "github_web_branch": "GITHUB_WEB_BRANCH",
     "web_url": "WEB_URL",
+    "price_monitor_url": "PRICE_MONITOR_URL",
+    "price_monitor_user": "PRICE_MONITOR_USER",
+    "price_monitor_password": "PRICE_MONITOR_PASSWORD",
+    "price_monitor_accounts": "PRICE_MONITOR_ACCOUNTS",
 }
 
 
@@ -50,6 +54,10 @@ def google_status(user: User = Depends(current_user)):
         "github_web_token": _mask(settings.github_web_token),
         "github_web_branch": settings.github_web_branch,
         "web_url": settings.web_url,
+        "price_monitor_url": settings.price_monitor_url,
+        "price_monitor_user": settings.price_monitor_user,
+        "price_monitor_password": _mask(settings.price_monitor_password),
+        "price_monitor_accounts": settings.price_monitor_accounts,
     }, "claude_configured": bool(settings.anthropic_api_key), "web_configured": web_export.web_configured(),
         "can_edit": user.role == "admin"}
 
@@ -65,6 +73,10 @@ class GoogleSettingsIn(BaseModel):
     github_web_token: str | None = None
     github_web_branch: str | None = None
     web_url: str | None = None
+    price_monitor_url: str | None = None
+    price_monitor_user: str | None = None
+    price_monitor_password: str | None = None
+    price_monitor_accounts: str | None = None
 
 
 @router.patch("/settings")

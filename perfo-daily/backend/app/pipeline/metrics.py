@@ -17,7 +17,9 @@ from sqlalchemy.orm import Session
 from ..models import (
     Account,
     AdsAdGroupDaily,
+    AdsAssetGroupDaily,
     AdsCampaignDaily,
+    AdsChangeEvent,
     AdsKeywordDaily,
     AdsProductDaily,
     AdsSearchTermDaily,
@@ -44,6 +46,17 @@ class Frames:
     ga4_landing: pd.DataFrame
     ga4_device: pd.DataFrame
     promo_days: set[dt.date]
+    ads_asset_groups: pd.DataFrame = None  # type: ignore[assignment]
+    ads_changes: pd.DataFrame = None       # type: ignore[assignment]
+    competitor_prices: pd.DataFrame = None  # type: ignore[assignment]
+
+    def __post_init__(self):
+        if self.ads_asset_groups is None:
+            self.ads_asset_groups = pd.DataFrame()
+        if self.ads_changes is None:
+            self.ads_changes = pd.DataFrame()
+        if self.competitor_prices is None:
+            self.competitor_prices = pd.DataFrame()
 
     @property
     def has_ads(self) -> bool:
@@ -78,7 +91,18 @@ def load_frames(db: Session, account: Account, run_date: dt.date, lookback_days:
         ga4_landing=_df(db, Ga4LandingDaily, account.key, start, run_date),
         ga4_device=_df(db, Ga4DeviceDaily, account.key, start, run_date),
         promo_days=promo,
+        ads_asset_groups=_df(db, AdsAssetGroupDaily, account.key, start, run_date),
+        ads_changes=_df(db, AdsChangeEvent, account.key, run_date - dt.timedelta(days=30), run_date),
+        competitor_prices=_competitor_prices(db, account.key),
     )
+
+
+def _competitor_prices(db: Session, account: str) -> pd.DataFrame:
+    from ..connectors import price_monitor
+    try:
+        return price_monitor.load(db, account)
+    except Exception:  # noqa: BLE001 — brak tabeli/danych nie może zatrzymać przeliczenia
+        return pd.DataFrame()
 
 
 # ---------------------------------------------------------------- pomocnicze
@@ -183,7 +207,78 @@ def campaign_frame(f: Frames, window: int = 7) -> pd.DataFrame:
     out["sessions_change_dod"] = out["campaign_id"].map(lambda cid: _sessions_dod(ga, cid, f.run_date))
     out["has_ga4_match"] = (out["sessions_28"] > 0) | (out["purchases_28"] > 0) | (out["item_views_28"] > 0)
     out["margin"] = 1.0 / out["break_even_roas"]
+    out = _change_impact(f, out)
     out["account"] = acc.key
+    return out
+
+
+# zmiany robione przez ludzi/narzędzia (bez automatów Google, które zmieniają np. stawki co chwilę)
+_HUMAN_CLIENTS = {"GOOGLE_ADS_WEB_CLIENT", "GOOGLE_ADS_EDITOR", "GOOGLE_ADS_SCRIPTS", "GOOGLE_ADS_API",
+                  "GOOGLE_ADS_BULK_UPLOAD", "GOOGLE_ADS_MOBILE_APP", "GOOGLE_ADS_RECOMMENDATIONS",
+                  "SEARCH_ADS_360_SYNC", "SEARCH_ADS_360_POST", "OTHER", "UNKNOWN"}
+
+
+def _change_impact(f: Frames, out: pd.DataFrame) -> pd.DataFrame:
+    """P1-3: ostatnia zmiana w kampanii (14 dni) i przychód/koszt dziennie 7 dni przed vs po zmianie."""
+    cols = {"last_change_date": None, "last_change_at": None, "last_change_fields": None, "last_change_user": None,
+            "last_change_type": None, "days_since_change": None, "changes_7d": 0,
+            "revenue_per_day_before_change": None, "revenue_per_day_after_change": None,
+            "cost_per_day_before_change": None, "cost_per_day_after_change": None, "revenue_change_after_change": None,
+            "days_after_change": 0}
+    for c, v in cols.items():
+        out[c] = v
+    ch = f.ads_changes
+    if ch is None or ch.empty or "campaign_id" not in ch.columns:
+        return out
+    ch = ch[ch["campaign_id"].notna()]
+    if "client_type" in ch.columns:
+        ch = ch[ch["client_type"].fillna("OTHER").isin(_HUMAN_CLIENTS)]
+    if ch.empty:
+        return out
+    since14 = f.run_date - dt.timedelta(days=14)
+    ads, ga = f.ads_campaign, f.ga4_campaign
+    rows = {}
+    for cid, g in ch.groupby("campaign_id"):
+        recent = g[g["date"] >= since14].sort_values("changed_at")
+        if recent.empty:
+            continue
+        last = recent.iloc[-1]
+        d0 = last["date"]
+        before = (d0 - dt.timedelta(days=7), d0 - dt.timedelta(days=1))
+        after = (d0 + dt.timedelta(days=1), f.run_date)
+        n_after = max(0, (after[1] - after[0]).days + 1)
+
+        def per_day(df, col, a, b, days, cid=str(cid)):
+            if df.empty or days <= 0:
+                return None
+            sub = df[(df["campaign_id"].astype(str) == cid) & (df["date"] >= a) & (df["date"] <= b)]
+            return float(sub[col].sum()) / days if not sub.empty else 0.0
+        rev_src, rev_col = (ga, "revenue") if not ga.empty else (ads, "conv_value")
+        rb = per_day(rev_src, rev_col, *before, 7)
+        ra = per_day(rev_src, rev_col, *after, n_after)
+        fields = ", ".join(sorted({x.strip() for v in recent["changed_fields"].dropna() for x in str(v).split(",") if x.strip()}))[:200]
+        rows[str(cid)] = {
+            "last_change_date": d0, "last_change_at": last["changed_at"],
+            "last_change_fields": fields or last.get("resource_type"),
+            "last_change_user": last.get("user_email") or last.get("client_type"),
+            "last_change_type": last.get("resource_type"),
+            "days_since_change": (f.run_date - d0).days,
+            "changes_7d": int((g["date"] >= f.run_date - dt.timedelta(days=6)).sum()),
+            "revenue_per_day_before_change": rb, "revenue_per_day_after_change": ra,
+            "cost_per_day_before_change": per_day(ads, "cost", *before, 7),
+            "cost_per_day_after_change": per_day(ads, "cost", *after, n_after),
+            "revenue_change_after_change": (ra / rb - 1.0) if rb and ra is not None else None,
+            "days_after_change": n_after,
+        }
+    if not rows:
+        return out
+    for c in cols:
+        out[c] = out["campaign_id"].astype(str).map(lambda k, c=c: rows.get(k, {}).get(c, cols[c]))
+    for c in ("days_since_change", "revenue_per_day_before_change", "revenue_per_day_after_change",
+              "cost_per_day_before_change", "cost_per_day_after_change", "revenue_change_after_change"):
+        out[c] = pd.to_numeric(out[c], errors="coerce")
+    out["changes_7d"] = pd.to_numeric(out["changes_7d"], errors="coerce").fillna(0).astype(int)
+    out["days_after_change"] = pd.to_numeric(out["days_after_change"], errors="coerce").fillna(0).astype(int)
     return out
 
 
@@ -435,9 +530,62 @@ def product_frame(f: Frames, window: int = 7) -> pd.DataFrame:
     acc = f.account
     out["break_even_roas"] = out["category"].map(lambda c: break_even_roas(acc, c))
     out["roas_w"] = _safe_div(out["conv_value_w"], out["cost_w"])
+    # P1-4: ceny konkurencji po SKU (item_id w Ads = SKU x-komu)
+    cp = f.competitor_prices
+    price_cols = ["own_price", "cheapest_shop", "cheapest_price", "cheapest_promo", "diff_pln", "diff_pct", "competitor_url"]
+    if cp is not None and not cp.empty:
+        m = cp.rename(columns={"url": "competitor_url"})[["sku"] + price_cols].drop_duplicates("sku")
+        out["sku"] = out["item_id"].astype(str).str.lower().str.replace(r"^.*:", "", regex=True)
+        out = out.merge(m, on="sku", how="left")
+    for c in price_cols:
+        if c not in out.columns:
+            out[c] = None
+    out["diff_pct"] = pd.to_numeric(out["diff_pct"], errors="coerce")
+    out["has_price_data"] = out["diff_pct"].notna()
+    out["cheapest_promo"] = out["cheapest_promo"].fillna(False).astype(bool)
+    out["promo_note"] = out["cheapest_promo"].map(lambda p: " (cena promocyjna — może wrócić)" if p else "")
     cf = campaign_frame(f)
     if not cf.empty:
         out = out.merge(cf[["campaign_id", "campaign_name", "roas_ga_w"]].rename(columns={"roas_ga_w": "campaign_roas_ga_w"}),
                         on="campaign_id", how="left")
+    out["account"] = acc.key
+    return out
+
+
+# ---------------------------------------------------------------- Performance Max: grupy plików
+
+def asset_group_frame(f: Frames, window: int = 14) -> pd.DataFrame:
+    """P1-1: grupy plików PMax — okno 14 dni (_w), baseline 14 dni wcześniej (_b14), siła reklamy, udział w kampanii."""
+    ag = f.ads_asset_groups
+    if ag is None or ag.empty:
+        return pd.DataFrame()
+    cols = ["cost", "impressions", "clicks", "conversions", "conv_value"]
+    key = ["asset_group_id"]
+    latest = (ag.sort_values("date").groupby("asset_group_id", as_index=False).last()
+              [["asset_group_id", "asset_group_name", "campaign_id", "campaign_name", "status", "ad_strength"]])
+    w = _window(ag, f.run_date, window)
+    b = _window(ag, f.run_date, 14, window)
+    if f.promo_days:
+        b = b[~b["date"].isin(f.promo_days)]
+    out = latest.merge(_sum(w, key, cols, "w"), on=key, how="left").merge(_sum(b, key, cols, "b14"), on=key, how="left")
+    for c in cols:
+        out[f"{c}_w"] = out[f"{c}_w"].fillna(0.0)
+        out[f"{c}_b14"] = out[f"{c}_b14"].fillna(0.0)
+    out["days_w"] = window
+    out["cost_per_day_w"] = out["cost_w"] / window
+    out["roas_w"] = _safe_div(out["conv_value_w"], out["cost_w"])
+    out["roas_b14"] = _safe_div(out["conv_value_b14"], out["cost_b14"])
+    out["cpa_w"] = _safe_div(out["cost_w"], out["conversions_w"])
+    out["roas_change_vs_b14"] = _safe_div(out["roas_w"] - out["roas_b14"], out["roas_b14"])
+    camp_cost = out.groupby("campaign_id")["cost_w"].transform("sum")
+    out["share_of_campaign_cost"] = _safe_div(out["cost_w"], camp_cost)
+    acc = f.account
+    out["category"] = out["asset_group_name"].map(lambda n: _category_of(n, acc))
+    camp_cat = out["campaign_name"].map(lambda n: _category_of(n, acc))
+    out["category"] = out["category"].fillna(camp_cat)
+    out["break_even_roas"] = out["category"].map(lambda c: break_even_roas(acc, c))
+    out["margin"] = 1.0 / out["break_even_roas"]
+    out["weak_strength"] = out["ad_strength"].fillna("").isin(["POOR", "AVERAGE"])
+    out["is_enabled"] = out["status"].fillna("ENABLED").eq("ENABLED")
     out["account"] = acc.key
     return out

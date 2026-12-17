@@ -3,6 +3,12 @@
 Każde wydanie publikuje tę listę na stronie pobierania i w opisie wydania. Nowa wersja = nowy wpis na górze
 (format `## <wersja> — <data>`); publikacja bez wpisu dla swojej wersji się nie uda.
 
+## 0.6.0 — 2026-12-17
+- **Performance Max (P1-1):** pobieranie grup plików (asset groups) z kosztami, konwersjami i siłą reklamy. Nowe reguły: słaba siła grupy przy dużym wydatku, grupa poniżej progu opłacalności, grupa wydająca bez konwersji, spadek ROAS grupy.
+- **Historia zmian z Google Ads (P1-3):** pobierana codziennie (30 dni wstecz). Nowa reguła „spadek przychodu po zmianie w kampanii” — kto, kiedy i co zmienił, przychód 7 dni przed vs po. Weryfikacja karty pokazuje, czy po „Zrobione” w Ads faktycznie była zmiana (i czyja). Automatyczne zmiany Google są pomijane.
+- **Uczciwsza weryfikacja (P2-4):** efekt poprawki jest korygowany o zmianę tej samej metryki u podobnych obiektów, których nikt nie ruszał (grupa kontrolna, min. 5 obiektów) — sezonowość i zmiany całego konta nie udają już sukcesu ani porażki. Nowy wynik: „pogorszenie”.
+- **Ceny konkurencji (P1-4):** połączenie z monitoringiem cen x-komu (dopasowanie po SKU). Nowa kategoria kart „Cena”: produkt nierentowny w kampanii i droższy od najtańszej konkurencji o ponad 5% (z informacją, czy to promocja konkurenta). Ustawienia i ręczne pobranie: Dane → Ceny konkurencji.
+
 ## 0.5.0 — 2026-12-17
 - **Kopie zapasowe bazy:** codziennie przed porannym przeliczeniem (7 ostatnich) i przyciskiem „Zrób kopię teraz” (Dane, admin). Dodatkowa kopia na dysk sieciowy/OneDrive: `BACKUP_COPY_DIR` w `.env`.
 - **Dane demo:** ostrzeżenie na koncie z danymi demo i przycisk „Usuń dane demo” (usuwa tylko wygenerowane wiersze i karty z nich policzone). Generowanie demo jest zablokowane, gdy w bazie są prawdziwe dane.

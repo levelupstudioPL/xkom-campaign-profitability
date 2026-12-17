@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import Backups from "./Backups";
 import Calibration from "./Calibration";
+import PricesPanel from "./PricesPanel";
 import { api, ApiError, type Account, type User } from "../api";
 import GooglePanel from "./GooglePanel";
 
 const SOURCE_PL: Record<string, string> = {
   ads_campaign: "Google Ads — kampanie (dzień)", ads_adgroup: "Google Ads — grupy reklam (dzień)",
   ads_search_terms: "Google Ads — wyszukiwane hasła (dzień)", ads_keywords: "Google Ads — słowa kluczowe (dzień)",
-  ads_products: "Google Ads — produkty PMax/Shopping (dzień)", ga4_campaign: "GA4 — kampanie (dzień)",
+  ads_products: "Google Ads — produkty PMax/Shopping (dzień)", ads_asset_groups: "Google Ads — grupy plików PMax (dzień)", ads_changes: "Google Ads — historia zmian", ga4_campaign: "GA4 — kampanie (dzień)",
   ga4_landing: "GA4 — strony docelowe × kampania (dzień)", ga4_device: "GA4 — urządzenia × kampania (dzień)",
 };
 
@@ -137,6 +138,7 @@ export default function Data({ account, acc, user, canManage, onChanged }:
       </div>
 
       {canManage && <Calibration account={account} onChanged={onChanged} />}
+      {canManage && <PricesPanel account={account} isAdmin={user.role === "admin"} />}
       {user.role === "admin" && <Backups />}
 
       {user.role === "admin" && (

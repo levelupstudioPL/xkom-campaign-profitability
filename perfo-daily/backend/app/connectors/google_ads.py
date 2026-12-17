@@ -273,3 +273,64 @@ def fetch_products(cli, customer_id: str, d_from: dt.date, d_to: dt.date) -> pd.
                 conversions=conv, conv_value=val)
            for (d, c, i), (t, cat, cost, imp, clk, conv, val) in acc.items()]
     return pd.DataFrame(out)
+
+
+# ---------------------------------------------------------------- Performance Max: grupy plików
+
+ASSET_GROUPS_Q = """
+SELECT segments.date, campaign.id, campaign.name, asset_group.id, asset_group.name, asset_group.status,
+       asset_group.ad_strength, metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions,
+       metrics.conversions_value
+FROM asset_group
+WHERE segments.date BETWEEN '{d_from}' AND '{d_to}'
+  AND campaign.advertising_channel_type = 'PERFORMANCE_MAX'
+  AND metrics.impressions > 0
+"""
+
+
+def fetch_asset_groups(cli, customer_id: str, d_from: dt.date, d_to: dt.date) -> pd.DataFrame:
+    out = []
+    for r in _rows(cli, customer_id, ASSET_GROUPS_Q.format(d_from=d_from, d_to=d_to)):
+        out.append(dict(date=dt.date.fromisoformat(r.segments.date), campaign_id=str(r.campaign.id),
+                        campaign_name=r.campaign.name, asset_group_id=str(r.asset_group.id),
+                        asset_group_name=r.asset_group.name, status=_enum(r.asset_group.status),
+                        ad_strength=_enum(r.asset_group.ad_strength), cost=r.metrics.cost_micros / 1e6,
+                        impressions=int(r.metrics.impressions), clicks=int(r.metrics.clicks),
+                        conversions=float(r.metrics.conversions), conv_value=float(r.metrics.conversions_value)))
+    return pd.DataFrame(out)
+
+
+# ---------------------------------------------------------------- historia zmian (change_event)
+
+CHANGES_Q = """
+SELECT change_event.resource_name, change_event.change_date_time, change_event.change_resource_type,
+       change_event.resource_change_operation, change_event.changed_fields, change_event.user_email,
+       change_event.client_type, change_event.campaign, change_event.ad_group
+FROM change_event
+WHERE change_event.change_date_time >= '{d_from} 00:00:00' AND change_event.change_date_time <= '{d_to} 23:59:59'
+ORDER BY change_event.change_date_time DESC
+LIMIT 10000
+"""
+CHANGES_MAX_DAYS = 29   # API zwraca zmiany najwyżej z 30 dni wstecz
+
+
+def _id_from_resource(rn: str | None) -> str | None:
+    """customers/123/campaigns/456 → 456; customers/123/adGroups/789 → 789."""
+    if not rn:
+        return None
+    return rn.rsplit("/", 1)[-1].split("~")[-1] or None
+
+
+def fetch_changes(cli, customer_id: str, d_from: dt.date, d_to: dt.date) -> pd.DataFrame:
+    d_from = max(d_from, dt.date.today() - dt.timedelta(days=CHANGES_MAX_DAYS))
+    out = []
+    for r in _rows(cli, customer_id, CHANGES_Q.format(d_from=d_from, d_to=d_to)):
+        ce = r.change_event
+        when = str(ce.change_date_time)[:19]
+        fields = ", ".join(list(ce.changed_fields.paths)[:30]) if ce.changed_fields else ""
+        out.append(dict(date=dt.date.fromisoformat(when[:10]), change_id=ce.resource_name[:255], changed_at=when,
+                        campaign_id=_id_from_resource(ce.campaign), ad_group_id=_id_from_resource(ce.ad_group),
+                        resource_type=_enum(ce.change_resource_type), operation=_enum(ce.resource_change_operation),
+                        changed_fields=fields[:1024] or None, user_email=ce.user_email or None,
+                        client_type=_enum(ce.client_type)))
+    return pd.DataFrame(out)

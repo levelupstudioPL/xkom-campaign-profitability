@@ -209,6 +209,38 @@ class AdsProductDaily(_Daily, Base):
     __table_args__ = (UniqueConstraint("date", "account", "campaign_id", "item_id", name="uq_ads_product_daily"),)
 
 
+class AdsAssetGroupDaily(_Daily, Base):
+    """Performance Max: grupa plików (asset group) dziennie."""
+    __tablename__ = "ads_asset_group_daily"
+    campaign_id: Mapped[str] = mapped_column(String(32), index=True)
+    campaign_name: Mapped[str] = mapped_column(String(255))
+    asset_group_id: Mapped[str] = mapped_column(String(32), index=True)
+    asset_group_name: Mapped[str] = mapped_column(String(255))
+    status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    ad_strength: Mapped[str | None] = mapped_column(String(32), nullable=True)   # POOR/AVERAGE/GOOD/EXCELLENT
+    cost: Mapped[float] = mapped_column(Float, default=0.0)
+    impressions: Mapped[int] = mapped_column(Integer, default=0)
+    clicks: Mapped[int] = mapped_column(Integer, default=0)
+    conversions: Mapped[float] = mapped_column(Float, default=0.0)
+    conv_value: Mapped[float] = mapped_column(Float, default=0.0)
+    __table_args__ = (UniqueConstraint("date", "account", "asset_group_id", name="uq_ads_asset_group_daily"),)
+
+
+class AdsChangeEvent(_Daily, Base):
+    """Historia zmian z Google Ads (change_event, maks. 30 dni wstecz). date = dzień zmiany."""
+    __tablename__ = "ads_change_event"
+    change_id: Mapped[str] = mapped_column(String(255), index=True)
+    changed_at: Mapped[str] = mapped_column(String(32))               # "2026-12-16 14:03:11"
+    campaign_id: Mapped[str | None] = mapped_column(String(32), index=True, nullable=True)
+    ad_group_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    resource_type: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    operation: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    changed_fields: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    user_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    client_type: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    __table_args__ = (UniqueConstraint("date", "account", "change_id", name="uq_ads_change_event"),)
+
+
 class Ga4CampaignDaily(_Daily, Base):
     __tablename__ = "ga4_campaign_daily"
     campaign_id: Mapped[str] = mapped_column(String(32), index=True)
@@ -335,3 +367,23 @@ class DailyCycle(Base):
     status: Mapped[str] = mapped_column(String(16), default="running")   # running/ok/partial/error
     problems: Mapped[list] = mapped_column(JSON, default=list)            # ["[xkom] ads_products: …"]
     details: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class CompetitorPrice(Base):
+    """P1-4: ostatni zrzut cen konkurencji z monitoringu cen (per konto i SKU); podmieniany przy każdym pobraniu."""
+    __tablename__ = "competitor_prices"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account: Mapped[str] = mapped_column(String(32), index=True)
+    sku: Mapped[str] = mapped_column(String(64), index=True)
+    ean: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    category: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    own_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cheapest_shop: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    cheapest_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cheapest_promo: Mapped[bool] = mapped_column(Boolean, default=False)
+    diff_pln: Mapped[float | None] = mapped_column(Float, nullable=True)
+    diff_pct: Mapped[float | None] = mapped_column(Float, nullable=True)       # ułamek: 0.12 = x-kom drożej o 12%
+    url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    generated_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    fetched_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_now)

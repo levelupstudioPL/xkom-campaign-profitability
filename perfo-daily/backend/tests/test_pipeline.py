@@ -66,7 +66,7 @@ def test_catalog_loads_and_rules_have_required_fields():
     ids = [r.id for r in rules]
     assert len(ids) == len(set(ids))
     for r in rules:
-        assert r.level in ("account", "campaign", "adgroup", "landing", "device", "search_term", "keyword", "product")
+        assert r.level in ("account", "campaign", "adgroup", "landing", "device", "search_term", "keyword", "product", "asset_group")
         assert r.severity in ("low", "medium", "high", "critical")
         assert r.verify.get("metric") if r.enabled else True
 
@@ -118,7 +118,7 @@ def test_status_flow_and_verification(client):
         n = verify_due(db, dt.date(2026, 12, 21))
         assert n >= 1
         c = db.get(Card, card["id"])
-        assert c.verify_result and c.verify_result["status"] in ("improved", "no_change", "no_data")
+        assert c.verify_result and c.verify_result["status"] in ("improved", "no_change", "worse", "no_data")
     r = client.get("/api/history?account=xkom")
     assert r.status_code == 200 and r.json()["counts"]["done"] >= 1
 

@@ -67,7 +67,7 @@ def status(days: int = 7, user: User = Depends(current_user), db: Session = Depe
         # --- weryfikacje (30 dni)
         verified = db.execute(select(Card).where(Card.account == acc.key, Card.verify_result.is_not(None),
                                                  Card.run_date >= today - dt.timedelta(days=30))).scalars().all()
-        ver = {"improved": 0, "no_change": 0, "no_data": 0, "recovered_pln_per_day": 0.0}
+        ver = {"improved": 0, "no_change": 0, "worse": 0, "no_data": 0, "recovered_pln_per_day": 0.0}
         for c in verified:
             st = (c.verify_result or {}).get("status", "no_data")
             ver[st if st in ver else "no_data"] += 1

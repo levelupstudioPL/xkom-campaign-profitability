@@ -167,3 +167,33 @@ def rule_stats(account: str, days: int = 60, user: User = Depends(require_role("
         out.append(s)
     out.sort(key=lambda s: (s["flag"] is None, -s["shown"]))
     return {"account": account, "days": days, "rules": out}
+
+
+# ---------- P1-4: ceny konkurencji — ręczne pobranie i podgląd
+@router.post("/prices/sync")
+def prices_sync(request: Request, account: str, user: User = Depends(require_role("lead", "admin")),
+                db: Session = Depends(get_db)):
+    from ..connectors import price_monitor
+    require_account_access(account, user)
+    if not price_monitor.configured():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Wpisz login i hasło monitoringu cen w ustawieniach")
+    try:
+        res = price_monitor.sync(db, account, force=True)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Monitoring cen: {e}") from e
+    audit(db, request, user.id, "prices_sync", "account", account, {"rows": res.get("rows")})
+    db.commit()
+    return res
+
+
+@router.get("/prices/status")
+def prices_status(account: str, user: User = Depends(require_role("lead", "admin")), db: Session = Depends(get_db)):
+    from ..connectors import price_monitor
+    from ..models import CompetitorPrice
+    require_account_access(account, user)
+    n = db.scalar(select(func.count()).select_from(CompetitorPrice).where(CompetitorPrice.account == account)) or 0
+    more = db.scalar(select(func.count()).select_from(CompetitorPrice).where(
+        CompetitorPrice.account == account, CompetitorPrice.diff_pct > 0.05)) or 0
+    gen = db.scalar(select(func.max(CompetitorPrice.generated_at)).where(CompetitorPrice.account == account))
+    return {"configured": price_monitor.configured(), "enabled_for_account": account in price_monitor.accounts(),
+            "products": n, "pricier_than_5pct": more, "generated_at": gen}

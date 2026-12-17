@@ -2,7 +2,7 @@ import { useState } from "react";
 import { api, ApiError, pln, type Card } from "../api";
 
 const SEV_PL: Record<string, string> = { critical: "Krytyczna", high: "Wysoka", medium: "Średnia", low: "Niska" };
-const CAT_PL: Record<string, string> = { KOSZT: "Koszt", STRAT: "Strategia", CONT: "Content", KW: "Słowa", LAND: "Landing", FEED: "Feed", TRK: "Tracking" };
+const CAT_PL: Record<string, string> = { KOSZT: "Koszt", STRAT: "Strategia", CONT: "Content", KW: "Słowa", LAND: "Landing", FEED: "Feed", TRK: "Tracking", CENA: "Cena" };
 const STATUS_PL: Record<string, string> = { open: "Otwarta", done: "Zrobione", snoozed: "Odłożona", dismissed: "Odrzucona", expired: "Wygasła" };
 const REASONS: [string, string][] = [["intended", "To celowe — tak ma być"], ["bad_rule", "Zła reguła / zły próg"], ["bad_data", "Złe dane"], ["other", "Inne"]];
 
@@ -95,7 +95,17 @@ export function CardItem({ card, onChange, defaultOpen = false, showStatus = fal
             <div className={`verify ${vr.status === "improved" ? "improved" : ""}`}>
               Weryfikacja ({vr.checked_on}): {vr.status === "improved" ? `poprawa — ${vr.metric} ${fmtNum(vr.before)} → ${fmtNum(vr.after)}, odzyskano ~${pln(vr.recovered_pln_per_day)}/dzień`
                 : vr.status === "no_change" ? `bez poprawy — ${vr.metric} ${fmtNum(vr.before)} → ${fmtNum(vr.after)}; karta wróci`
+                : vr.status === "worse" ? `pogorszenie — ${vr.metric} ${fmtNum(vr.before)} → ${fmtNum(vr.after)}; sprawdź zmianę`
+                : vr.status === "skipped" ? "bez weryfikacji (reguła nie ma metryki)"
                 : "brak danych do weryfikacji"}
+              {vr.control?.ratio != null && (
+                <div className="muted small">Skorygowane o zmianę {vr.control.objects} podobnych obiektów, których nikt nie ruszał ({vr.control.ratio > 1 ? "+" : ""}{Math.round((vr.control.ratio - 1) * 100)}% w tym czasie) — po korekcie {fmtNum(vr.control.adjusted_after)}.</div>
+              )}
+              {vr.change && (
+                <div className="muted small">{vr.change.found
+                  ? `Zmiana w Google Ads: tak — ${vr.change.count}× od ${vr.change.first_at}${vr.change.users?.length ? ` (${vr.change.users.join(", ")})` : ""}${vr.change.fields?.length ? `: ${vr.change.fields.slice(0, 4).join(", ")}` : ""}`
+                  : "Zmiana w Google Ads: nie znaleziono zmian w tej kampanii po oznaczeniu „Zrobione”."}</div>
+              )}
             </div>
           )}
           {card.status === "done" && !vr && card.verify_due && <div className="verify">Zrobione{card.status_by_name ? ` przez ${card.status_by_name}` : ""} — weryfikacja efektu {card.verify_due}{card.comment ? ` · „${card.comment}”` : ""}</div>}

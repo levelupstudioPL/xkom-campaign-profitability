@@ -17,7 +17,8 @@ log = logging.getLogger("perfo.sync")
 HEAVY_SOURCES = ("ads_products", "ga4_landing")
 HEAVY_MAX_DAYS = 45
 
-ADS_SOURCES = ("ads_campaign", "ads_adgroup", "ads_search_terms", "ads_keywords", "ads_products")
+ADS_SOURCES = ("ads_campaign", "ads_adgroup", "ads_search_terms", "ads_keywords", "ads_products",
+               "ads_asset_groups", "ads_changes")
 GA4_SOURCES = ("ga4_campaign", "ga4_landing", "ga4_device")
 
 
@@ -41,6 +42,8 @@ def _ads_hint(err: str) -> str:
 
 
 def _from_for(src: str, d_from: dt.date, d_to: dt.date) -> dt.date:
+    if src == "ads_changes":   # API: najwyżej 30 dni wstecz od dziś
+        return max(d_from, dt.date.today() - dt.timedelta(days=29))
     if src in HEAVY_SOURCES:
         return max(d_from, d_to - dt.timedelta(days=HEAVY_MAX_DAYS - 1))
     return d_from
@@ -90,7 +93,8 @@ def sync_account(db: Session, acc: Account, days: int | None = None, sources: tu
             cli = google_ads.client()
             fetchers = {"ads_campaign": google_ads.fetch_campaigns, "ads_adgroup": google_ads.fetch_adgroups,
                         "ads_search_terms": google_ads.fetch_search_terms, "ads_keywords": google_ads.fetch_keywords,
-                        "ads_products": google_ads.fetch_products}
+                        "ads_products": google_ads.fetch_products, "ads_asset_groups": google_ads.fetch_asset_groups,
+                        "ads_changes": google_ads.fetch_changes}
             for src, fn in fetchers.items():
                 if src not in wanted:
                     continue
@@ -122,4 +126,13 @@ def sync_account(db: Session, acc: Account, days: int | None = None, sources: tu
                     db.rollback()
                     log.exception("sync %s", src)
                     results.append({"source": src, "error": f"{type(e).__name__}: {str(e)[:400]}"})
+    # P1-4: ceny konkurencji (raz na dobę, tylko gdy monitoring wystawił nowe dane)
+    from ..connectors import price_monitor
+    if price_monitor.configured() and acc.key in price_monitor.accounts() and sources is None:
+        try:
+            results.append(price_monitor.sync(db, acc.key))
+        except Exception as e:  # noqa: BLE001
+            db.rollback()
+            log.exception("ceny konkurencji %s", acc.key)
+            results.append({"source": "competitor_prices", "error": f"{type(e).__name__}: {str(e)[:300]}"})
     return results

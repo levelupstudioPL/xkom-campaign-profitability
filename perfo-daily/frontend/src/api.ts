@@ -126,6 +126,8 @@ export const api = {
   backups: () => call<{ backups: { name: string; bytes: number; created_at: string }[]; dir: string; copy_dir: string | null }>("GET", "/api/admin/backups"),
   backupNow: () => call<{ name: string; bytes: number; copy: string | null }>("POST", "/api/admin/backups"),
   removeDemo: (account: string) => call<{ removed: Record<string, number>; recalculated: { status: string; cards: number } | null }>("DELETE", `/api/admin/demo?account=${encodeURIComponent(account)}`),
+  pricesSync: (account: string) => call<{ rows: number; generated_at?: string; stale?: boolean; note?: string }>("POST", `/api/admin/prices/sync?account=${encodeURIComponent(account)}`),
+  pricesStatus: (account: string) => call<{ configured: boolean; enabled_for_account: boolean; products: number; pricier_than_5pct: number; generated_at: string | null }>("GET", `/api/admin/prices/status?account=${encodeURIComponent(account)}`),
   ruleStats: (account: string, days = 60) => call<{ rules: RuleStat[] }>("GET", `/api/admin/rule-stats?account=${encodeURIComponent(account)}&days=${days}`),
   users: () => call<User[]>("GET", "/api/auth/users"),
   createUser: (body: { email: string; name: string; password: string; role: string; accounts: string[] }) =>

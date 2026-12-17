@@ -115,6 +115,15 @@ class Settings(BaseSettings):
     price_monitor_password: str = ""
     price_monitor_accounts: str = "xkom"     # konta, których SKU są w monitoringu
 
+    # P1-6: poranny raport mailowy (SMTP np. home.pl: serwer h1.home.pl / port 465 ssl albo 587 starttls)
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_security: str = "starttls"     # starttls | ssl | none
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""                 # np. "Perfo Daily <perfo@cennyraport.pl>"
+    brief_auto_send: bool = True        # wysyłka po porannym cyklu, gdy jest SMTP i lista odbiorców
+
     # nocna aktualizacja serwera (Windows, zadanie PerfoDaily-Update o 6:30)
     auto_update: bool = True
 
@@ -126,7 +135,10 @@ class Settings(BaseSettings):
 
     @property
     def google_token_present(self) -> bool:
-        return (self.data_dir / "google_token.json").exists()
+        if (self.data_dir / "google_token.json").exists():
+            return True
+        from . import secret_store
+        return secret_store.enabled() and bool(secret_store.get(secret_store.TOKEN_KEY))
 
     @property
     def ads_configured(self) -> bool:
@@ -150,6 +162,14 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+# P2-2: sekrety z magazynu systemowego (Windows: Menedżer poświadczeń) + migracja z .env
+try:
+    from . import secret_store as _secret_store
+    _secret_store.load_into(settings)
+except Exception:  # noqa: BLE001 — brak magazynu nie może zatrzymać serwera
+    import logging as _logging
+    _logging.getLogger("perfo.secrets").exception("wczytywanie sekretów")
 settings.data_dir.mkdir(parents=True, exist_ok=True)
 settings.imports_dir.mkdir(parents=True, exist_ok=True)
 

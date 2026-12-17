@@ -910,3 +910,30 @@ rules:
     verify: {metric: roas_w, direction: up}
     group_by: campaign_id
     group_title: "Produkty droższe od konkurencji i nierentowne w {campaign_name}: {n:int}"
+
+  # ============================================================== MERCHANT CENTER (P1-2)
+  - id: REC-FEED-04
+    name: Sprzedający produkt odrzucony w Merchant Center
+    category: FEED
+    level: product
+    window_days: 7
+    severity: high
+    enabled: true
+    params: {min_value_7d: 2000}
+    condition: "product_status == 'disapproved' and conv_value_w > @min_value_7d"
+    value: "conv_value_w / 7 * (1 / break_even_roas)"
+    title: "{product_title}: odrzucony w Merchant Center, a sprzedał za {conv_value_w:pln} w 7 dni"
+    summary: "Produkt {item_id} w {campaign_name} przyniósł {conv_value_w:pln} przychodu w 7 dni, ale Merchant Center oznacza go jako odrzucony: {mc_issues}. Bez poprawki przestanie się wyświetlać."
+    evidence:
+      - {label: "Przychód 7 dni", col: conv_value_w, unit: pln, source: Ads}
+      - {label: "Status Merchant Center", col: mc_status, source: Merchant Center}
+      - {label: "Problemy", col: mc_issues, source: Merchant Center}
+    action:
+      steps:
+        - "Otwórz produkt {item_id} w Merchant Center → Produkty → Diagnostyka i popraw wskazany problem ({mc_issues})."
+        - "Jeśli problem jest po stronie feedu (cena, dostępność, GTIN), zgłoś zespołowi feedu z ID produktu."
+      deep_link: products
+      copy_items: ["item_id"]
+    cooldown_days: 3
+    verify_after_days: 7
+    verify: {metric: conv_value_w, direction: up}

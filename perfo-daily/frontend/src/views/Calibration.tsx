@@ -51,7 +51,7 @@ export default function Calibration({ account, onChanged }: { account: string; o
         if (m.k.trim() && !Number.isNaN(v) && v > 0) cm[m.k.trim()] = v / 100;
       }
       const body = {
-        customer_id: cfg.customer_id, ga4_property: cfg.ga4_property,
+        customer_id: cfg.customer_id, ga4_property: cfg.ga4_property, merchant_id: cfg.merchant_id || "",
         target_roas: Number(String(cfg.target_roas).replace(",", ".")), target_cpa: Number(String(cfg.target_cpa).replace(",", ".")),
         monthly_budget: Number(String(cfg.monthly_budget).replace(",", ".")), brand_pattern: cfg.brand_pattern,
         default_margin: Number(String(cfg.default_margin_pct ?? cfg.default_margin * 100).replace(",", ".")) / 100,
@@ -79,6 +79,7 @@ export default function Calibration({ account, onChanged }: { account: string; o
       <div className="row">
         <div className="field" style={{ width: 200 }}><label>Google Ads Customer ID</label><input value={cfg.customer_id || ""} onChange={(e) => setCfg({ ...cfg, customer_id: e.target.value })} placeholder="123-456-7890" /></div>
         <div className="field" style={{ width: 160 }}><label>GA4 property ID</label><input value={cfg.ga4_property || ""} onChange={(e) => setCfg({ ...cfg, ga4_property: e.target.value })} /></div>
+        <div className="field" style={{ width: 180 }}><label>Merchant Center ID</label><input value={cfg.merchant_id || ""} onChange={(e) => setCfg({ ...cfg, merchant_id: e.target.value.replace(/[^0-9]/g, "") })} placeholder="np. 123456789" /></div>
       </div>
       <div className="row">
         <div className="field" style={{ width: 150 }}><label>Cel ROAS</label><input value={cfg.target_roas} onChange={(e) => setCfg({ ...cfg, target_roas: e.target.value })} />

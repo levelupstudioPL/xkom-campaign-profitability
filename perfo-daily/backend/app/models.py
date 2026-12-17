@@ -97,6 +97,7 @@ class Account(Base):
     promo_days: Mapped[list] = mapped_column(JSON, default=list)              # ["2026-11-27", ...]
     category_margins: Mapped[dict] = mapped_column(JSON, default=dict)        # {"laptopy": 0.08}
     default_margin: Mapped[float] = mapped_column(Float, default=0.10)
+    merchant_id: Mapped[str | None] = mapped_column(String(32), nullable=True)   # P1-2: Google Merchant Center
 
 
 class ImportBatch(Base):
@@ -386,4 +387,43 @@ class CompetitorPrice(Base):
     diff_pct: Mapped[float | None] = mapped_column(Float, nullable=True)       # ułamek: 0.12 = x-kom drożej o 12%
     url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     generated_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    fetched_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class DailyBrief(Base):
+    """P1-6: poranny skrót (Claude albo szablon) — wyświetlany w aplikacji i wysyłany mailem."""
+    __tablename__ = "daily_briefs"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    brief_date: Mapped[dt.date] = mapped_column(Date, index=True)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    source: Mapped[str] = mapped_column(String(16), default="template")   # claude / template
+    text: Mapped[str] = mapped_column(Text, default="")
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+    sent_to: Mapped[list] = mapped_column(JSON, default=list)
+    sent_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    send_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+
+class MailRecipient(Base):
+    """P1-6: lista mailingowa porannego raportu."""
+    __tablename__ = "mail_recipients"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True)
+    name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    accounts: Mapped[list] = mapped_column(JSON, default=list)   # puste = wszystkie konta
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+
+class MerchantProduct(Base):
+    """P1-2: stan produktu w Merchant Center (ostatni zrzut per konto): dostępność, status, problemy."""
+    __tablename__ = "merchant_products"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account: Mapped[str] = mapped_column(String(32), index=True)
+    offer_id: Mapped[str] = mapped_column(String(128), index=True)
+    title: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    availability: Mapped[str | None] = mapped_column(String(32), nullable=True)   # in_stock / out_of_stock / …
+    status: Mapped[str | None] = mapped_column(String(48), nullable=True)         # ELIGIBLE / ELIGIBLE_LIMITED / NOT_ELIGIBLE_OR_DISAPPROVED
+    issues: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     fetched_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_now)

@@ -32,6 +32,13 @@ export type Rule = {
   stats: { cards: number; done: number; dismissed: number; avg_value: number; dismiss_rate: number; flagged: boolean };
 };
 
+export type Brief = {
+  id: string; date: string; created_at: string; source: "claude" | "template"; text: string;
+  data: { accounts: { key: string; name: string; open: number; critical_open: number; value_open: number;
+    cards: { id: string; title: string; severity: string; value_pln: number; campaign: string | null; status: string }[] }[] };
+  sent_to: string[]; sent_at: string | null; send_error: string | null;
+};
+export type Recipient = { id: number; email: string; name: string | null; accounts: string[]; active: boolean };
 export type Health = {
   alert: "error" | "warning" | null; reason: string | null; cycle_id: string | null;
   last: { started_at: string; finished_at: string | null; status: string; problems: string[]; details: Record<string, any> } | null;
@@ -107,7 +114,7 @@ export const api = {
   sync: (account: string, days?: number) => call<{ results: any[] }>("POST", `/api/imports/sync?account=${encodeURIComponent(account)}${days ? `&days=${days}` : ""}`),
   suggest: (id: string, kind: "rsa_headlines" | "negatives" | "explain") => call<{ kind: string; text: string; data?: any; model: string }>("POST", `/api/cards/${id}/suggest?kind=${kind}`),
   ask: (id: string, question: string) => call<{ text: string }>("POST", `/api/cards/${id}/ask`, { question }),
-  googleStatus: () => call<{ client_configured: boolean; connected: boolean; email?: string | null; connected_at?: string | null; can_edit: boolean; claude_configured: boolean; web_configured?: boolean; settings: Record<string, string> }>("GET", "/api/google/status"),
+  googleStatus: () => call<{ client_configured: boolean; connected: boolean; email?: string | null; connected_at?: string | null; can_edit: boolean; claude_configured: boolean; web_configured?: boolean; merchant_scope?: boolean; secrets_storage?: string; settings: Record<string, string> }>("GET", "/api/google/status"),
   googleSettings: (body: Record<string, string>) => call<any>("PATCH", "/api/google/settings", body),
   webPublish: () => call<{ ok: boolean; commit?: string; bytes: number; web_url?: string }>("POST", "/api/google/web/publish"),
   googleAuth: () => call<{ auth_url: string; redirect_uri: string }>("POST", "/api/google/auth"),
@@ -128,6 +135,14 @@ export const api = {
   removeDemo: (account: string) => call<{ removed: Record<string, number>; recalculated: { status: string; cards: number } | null }>("DELETE", `/api/admin/demo?account=${encodeURIComponent(account)}`),
   pricesSync: (account: string) => call<{ rows: number; generated_at?: string; stale?: boolean; note?: string }>("POST", `/api/admin/prices/sync?account=${encodeURIComponent(account)}`),
   pricesStatus: (account: string) => call<{ configured: boolean; enabled_for_account: boolean; products: number; pricier_than_5pct: number; generated_at: string | null }>("GET", `/api/admin/prices/status?account=${encodeURIComponent(account)}`),
+  briefLatest: () => call<{ brief: Brief | null; smtp_configured: boolean }>("GET", "/api/brief/latest"),
+  briefGenerate: () => call<{ brief: Brief }>("POST", "/api/brief/generate"),
+  briefSend: (test_email?: string) => call<{ sent: string[]; errors: string[] }>("POST", "/api/brief/send", { test_email: test_email || null }),
+  recipients: () => call<Recipient[]>("GET", "/api/brief/recipients"),
+  addRecipient: (body: { email: string; name?: string; accounts: string[] }) => call<Recipient>("POST", "/api/brief/recipients", body),
+  removeRecipient: (id: number) => call<{ ok: boolean }>("DELETE", `/api/brief/recipients/${id}`),
+  merchantStatus: (account: string) => call<{ merchant_id: string | null; products: number; disapproved: number; out_of_stock: number; fetched_at: string | null; scope_granted: boolean }>("GET", `/api/admin/merchant/status?account=${encodeURIComponent(account)}`),
+  merchantSync: (account: string) => call<{ rows: number; disapproved: number; out_of_stock: number }>("POST", `/api/admin/merchant/sync?account=${encodeURIComponent(account)}`),
   ruleStats: (account: string, days = 60) => call<{ rules: RuleStat[] }>("GET", `/api/admin/rule-stats?account=${encodeURIComponent(account)}&days=${days}`),
   users: () => call<User[]>("GET", "/api/auth/users"),
   createUser: (body: { email: string; name: string; password: string; role: string; accounts: string[] }) =>

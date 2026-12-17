@@ -1,8 +1,9 @@
+import BriefPanel from "./BriefPanel";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, pln, num, type Account, type Card, type Summary, type User } from "../api";
 import { CardItem } from "./CardItem";
 
-export default function Today({ account, acc, canManage, claude }: { account: string; acc?: Account; user: User; canManage: boolean; claude: boolean }) {
+export default function Today({ account, acc, user, canManage, claude }: { account: string; acc?: Account; user: User; canManage: boolean; claude: boolean }) {
   const [runDate, setRunDate] = useState<string | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
@@ -66,6 +67,7 @@ export default function Today({ account, acc, canManage, claude }: { account: st
           <button className="ghost" onClick={load}>Odśwież</button>
         </div>
       </div>
+      <BriefPanel user={user} />
       {summary && (
         <div className="grid-kpi">
           <div className="kpi"><div className="v">{pln(summary.cost)}</div><div className="l">Koszt D-1 (Ads)</div></div>

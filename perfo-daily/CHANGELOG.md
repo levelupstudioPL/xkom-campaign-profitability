@@ -3,6 +3,13 @@
 Każde wydanie publikuje tę listę na stronie pobierania i w opisie wydania. Nowa wersja = nowy wpis na górze
 (format `## <wersja> — <data>`); publikacja bez wpisu dla swojej wersji się nie uda.
 
+## 0.7.0 — 2026-12-17
+- **Skrót dnia (P1-6):** na zakładce „Dziś” krótkie podsumowanie poranka — per konto najważniejsza sprawa, zmiana kosztu i przychodu vs średnia 7 dni, praca zespołu i wyniki weryfikacji. Pisze go Claude (gdy jest klucz API, bez danych osobowych), w przeciwnym razie szablon.
+- **Raport mailowy (P1-6):** lista mailingowa w Dane → Raport mailowy (odbiorca może dostawać tylko wybrane konto), wysyłka automatycznie po porannym przeliczeniu, test na wybrany adres. Wymaga wpisania serwera poczty (SMTP) i hasła skrzynki.
+- **Merchant Center (P1-2):** po wpisaniu ID Merchant Center w Kalibracji konta aplikacja codziennie pobiera dostępność i odrzucenia produktów (Merchant API) — karty „Feed” opierają się na nich zamiast na niepełnych danych z Ads. Nowa reguła: sprzedający produkt odrzucony w Merchant Center. **Po aktualizacji rozłącz i połącz ponownie konto Google** (nowe uprawnienie tylko do odczytu) i włącz „Merchant API” w projekcie Google Cloud.
+- **Sekrety w magazynie systemowym (P2-2):** na Windowsie hasła, klucze API i token Google są przechowywane w Menedżerze poświadczeń zamiast w pliku `.env` — przeniesienie odbywa się samo przy pierwszym uruchomieniu. Na macOS plik z uprawnieniami tylko dla właściciela (Pęk kluczy po podpisaniu aplikacji).
+- Automatyczne dodawanie nowych kolumn bazy przy aktualizacji (bez utraty danych).
+
 ## 0.6.0 — 2026-12-17
 - **Performance Max (P1-1):** pobieranie grup plików (asset groups) z kosztami, konwersjami i siłą reklamy. Nowe reguły: słaba siła grupy przy dużym wydatku, grupa poniżej progu opłacalności, grupa wydająca bez konwersji, spadek ROAS grupy.
 - **Historia zmian z Google Ads (P1-3):** pobierana codziennie (30 dni wstecz). Nowa reguła „spadek przychodu po zmianie w kampanii” — kto, kiedy i co zmienił, przychód 7 dni przed vs po. Weryfikacja karty pokazuje, czy po „Zrobione” w Ads faktycznie była zmiana (i czyja). Automatyczne zmiany Google są pomijane.

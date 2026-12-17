@@ -118,3 +118,69 @@ def test_price_monitor_sync_and_rule(monkeypatch):
         assert hits, "reguła cenowa powinna odpalić"
         db.query(CompetitorPrice).delete()
         db.commit()
+
+
+def test_merchant_sync_and_feed_rules(monkeypatch):
+    from app.models import AdsProductDaily, MerchantProduct
+
+    from app.connectors import google_auth, merchant
+
+    day = dt.date.today() - dt.timedelta(days=12)
+    _demo(day)
+    with SessionLocal() as db:
+        items = sorted({r.item_id for r in db.query(AdsProductDaily).filter_by(account="xkom")})
+        acc = db.get(Account, "xkom")
+        acc.merchant_id = "123456"
+        db.commit()
+
+    class R:
+        def __init__(self, js, code=200):
+            self._js, self.status_code, self.ok, self.text = js, code, code < 400, ""
+
+        def json(self):
+            return self._js
+    pages = [
+        {"results": [{"productView": {"offerId": i.upper(), "title": f"P {i}", "availability": "IN_STOCK",
+                                      "aggregatedReportingContextStatus": "NOT_ELIGIBLE_OR_DISAPPROVED",
+                                      "itemIssues": [{"description": "Nieprawidłowy GTIN"}]}} for i in items[:3]],
+         "nextPageToken": "p2"},
+        {"results": [{"productView": {"offerId": i, "availability": "OUT_OF_STOCK", "aggregatedReportingContextStatus": "ELIGIBLE"}}
+                     for i in items[3:5]]},
+    ]
+
+    class S:
+        calls = 0
+
+        def post(self, url, headers=None, json=None, timeout=None):
+            assert "/accounts/123456/reports:search" in url and "product_view" in json["query"]
+            S.calls += 1
+            return R(pages[S.calls - 1])
+    monkeypatch.setattr(merchant, "_token", lambda: "t")
+    monkeypatch.setattr(google_auth, "status", lambda: {"scopes": [google_auth.MERCHANT_SCOPE]})
+    with SessionLocal() as db:
+        res = merchant.sync(db, db.get(Account, "xkom"), session=S())
+        assert res["rows"] == 5 and res["disapproved"] == 3 and res["out_of_stock"] == 2
+        assert db.query(MerchantProduct).filter_by(account="xkom").count() == 5
+        run = run_account(db, db.get(Account, "xkom"), day, dry_run=True)
+        feed = {c.rule_id for c in run._cards} | {r["rule_id"] for c in run._cards for r in c.related}
+        assert feed & {"REC-FEED-02", "REC-FEED-04"}, feed
+        db.query(MerchantProduct).delete()
+        db.get(Account, "xkom").merchant_id = None
+        db.commit()
+
+
+def test_migration_adds_missing_column(tmp_path):
+    import sqlalchemy as sa
+
+    from app import db as dbmod
+    eng = sa.create_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    with eng.begin() as c:
+        c.execute(sa.text("CREATE TABLE accounts (key VARCHAR(32) PRIMARY KEY, name VARCHAR(120))"))
+    old = dbmod.engine
+    dbmod.engine = eng
+    try:
+        dbmod._add_missing_columns()
+        cols = {x["name"] for x in sa.inspect(eng).get_columns("accounts")}
+        assert {"merchant_id", "target_roas", "default_margin"} <= cols
+    finally:
+        dbmod.engine = old

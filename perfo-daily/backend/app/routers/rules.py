@@ -81,6 +81,7 @@ class AccountIn(BaseModel):
     name: str | None = None
     customer_id: str | None = None
     ga4_property: str | None = None
+    merchant_id: str | None = None
     target_roas: float | None = None
     target_cpa: float | None = None
     monthly_budget: float | None = None

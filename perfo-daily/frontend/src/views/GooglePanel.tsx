@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type User } from "../api";
 
-type GStatus = { client_configured: boolean; connected: boolean; email?: string | null; connected_at?: string | null; can_edit: boolean; claude_configured: boolean; web_configured?: boolean; settings: Record<string, string> };
+type GStatus = { client_configured: boolean; connected: boolean; email?: string | null; connected_at?: string | null; can_edit: boolean; claude_configured: boolean; web_configured?: boolean; merchant_scope?: boolean; secrets_storage?: string; settings: Record<string, string> };
 
 export default function GooglePanel({ user, onChanged }: { user: User; onChanged: () => void }) {
   const [st, setSt] = useState<GStatus | null>(null);
@@ -62,6 +62,9 @@ export default function GooglePanel({ user, onChanged }: { user: User; onChanged
       <h2>Połączenie z Google (GA4 + Google Ads)</h2>
       {msg.err && <div className="error">{msg.err}</div>}
       {msg.ok && <div className="ok">{msg.ok}</div>}
+      {st.connected && st.merchant_scope === false && (
+        <div className="warn">Nowa wersja korzysta też z Merchant Center. Kliknij <b>Rozłącz konto Google</b>, a potem <b>Połącz konto Google</b> i zaakceptuj dodatkowe uprawnienie (tylko odczyt).</div>
+      )}
       <p className="small">
         Konto Google: {st.connected ? <><b style={{ color: "var(--good)" }}>połączone</b> {st.email ? `(${st.email})` : ""}{st.connected_at ? ` · ${new Date(st.connected_at).toLocaleString("pl-PL")}` : ""}</> : <b style={{ color: "var(--critical)" }}>niepołączone</b>}
         &nbsp;·&nbsp; klient OAuth: {st.client_configured ? "skonfigurowany" : <span style={{ color: "var(--critical)" }}>brak</span>}
@@ -78,7 +81,7 @@ export default function GooglePanel({ user, onChanged }: { user: User; onChanged
       {st.can_edit && (
         <details style={{ marginTop: 12 }}>
           <summary className="small" style={{ cursor: "pointer" }}>Ustawienia Google (admin): klient OAuth i MCC</summary>
-          <p className="muted small">Klient OAuth typu „Aplikacja komputerowa” z Google Cloud (APIs &amp; Services → Credentials), w projekcie z włączonymi Google Analytics Data API i Google Ads API. Dla Google Ads projekt musi mieć dostęp Explorer lub Basic (Google Cloud → Google Ads API → Overview). MCC wpisz, jeśli do kont x-kom/Neonet masz dostęp przez konto menedżera. Developer token jest opcjonalny (Google wycofał go we wrześniu 2026). Wartości zapisują się w pliku .env w katalogu danych, nie w bazie.</p>
+          <p className="muted small">Klient OAuth typu „Aplikacja komputerowa” z Google Cloud (APIs &amp; Services → Credentials), w projekcie z włączonymi Google Analytics Data API i Google Ads API. Dla Google Ads projekt musi mieć dostęp Explorer lub Basic (Google Cloud → Google Ads API → Overview). MCC wpisz, jeśli do kont x-kom/Neonet masz dostęp przez konto menedżera. Developer token jest opcjonalny (Google wycofał go we wrześniu 2026). Hasła i klucze przechowywane są w: {st.secrets_storage || "pliku .env w katalogu danych"}.</p>
           <div className="row">
             <div className="field" style={{ width: 360 }}><label>OAuth Client ID</label><input value={form.google_oauth_client_id} onChange={(e) => setForm({ ...form, google_oauth_client_id: e.target.value })} placeholder="xxxx.apps.googleusercontent.com" /></div>
             <div className="field" style={{ width: 260 }}><label>OAuth Client Secret {st.settings.google_oauth_client_secret ? `(zapisany ${st.settings.google_oauth_client_secret})` : ""}</label><input type="password" value={form.google_oauth_client_secret} onChange={(e) => setForm({ ...form, google_oauth_client_secret: e.target.value })} placeholder="zostaw puste, by nie zmieniać" /></div>

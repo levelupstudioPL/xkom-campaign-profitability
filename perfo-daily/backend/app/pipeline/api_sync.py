@@ -126,6 +126,18 @@ def sync_account(db: Session, acc: Account, days: int | None = None, sources: tu
                     db.rollback()
                     log.exception("sync %s", src)
                     results.append({"source": src, "error": f"{type(e).__name__}: {str(e)[:400]}"})
+    # P1-2: Merchant Center (dostępność, odrzucenia) — gdy konto ma ID MC
+    if acc.merchant_id and settings.google_token_present and sources is None:
+        from ..connectors import merchant
+        try:
+            if not merchant.has_scope():
+                results.append({"source": "merchant", "error": "brak uprawnienia do Merchant Center — rozłącz i połącz ponownie konto Google"})
+            else:
+                results.append(merchant.sync(db, acc))
+        except Exception as e:  # noqa: BLE001
+            db.rollback()
+            log.exception("merchant %s", acc.key)
+            results.append({"source": "merchant", "error": f"{type(e).__name__}: {str(e)[:300]}"})
     # P1-4: ceny konkurencji (raz na dobę, tylko gdy monitoring wystawił nowe dane)
     from ..connectors import price_monitor
     if price_monitor.configured() and acc.key in price_monitor.accounts() and sources is None:

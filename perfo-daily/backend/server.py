@@ -21,6 +21,7 @@ def main() -> None:
     p.add_argument("--no-browser", action="store_true")
     p.add_argument("--run-daily", action="store_true", help="synchronizacja API + przeliczenie + weryfikacja i wyjście (Harmonogram zadań)")
     p.add_argument("--reset-admin", action="store_true", help="otwiera w przeglądarce stronę ustawienia nowego hasła administratora")
+    p.add_argument("--check-secrets", action="store_true", help="test magazynu sekretów: zapis/odczyt/usunięcie (CI)")
     p.add_argument("--self-update", action="store_true", help="sprawdza nowe wydanie i (Windows) instaluje je cicho, potem wychodzi")
     p.add_argument("--uninstall-launchagents", action="store_true", help="macOS: usuwa autostart i codzienne zadanie")
     args = p.parse_args()
@@ -37,6 +38,14 @@ def main() -> None:
     from app.certs import install_bundle
     install_bundle(settings.data_dir)
 
+    if args.check_secrets:
+        from app import secret_store
+        ok = secret_store.enabled()
+        rt = ok and secret_store.put("PERFO_SELFTEST", "ok-123") and secret_store.get("PERFO_SELFTEST") == "ok-123"
+        if ok:
+            secret_store.put("PERFO_SELFTEST", None)
+        print(f"magazyn: {secret_store.storage_name()} | aktywny={ok} | zapis/odczyt={bool(rt)}")
+        sys.exit(0 if (rt or sys.platform != "win32") else 3)
     if args.self_update:
         from app.routers.update import self_update
         log = logging.getLogger("perfo.update")
@@ -166,8 +175,21 @@ def _run_daily() -> None:
 
 
 def _after_cycle(db, cycle, log) -> None:
-    """Haki po cyklu (raporty mailowe itp.) — każdy błąd tylko w logu."""
-    return None
+    """Haki po cyklu: P1-6 poranny skrót (Claude/szablon) i wysyłka do listy mailingowej. Błędy tylko w logu."""
+    from app import brief
+    from app.config import settings
+    try:
+        b = brief.generate(db)
+        log.info("skrót dnia: %s (%s)", b.brief_date, b.source)
+    except Exception:
+        log.exception("skrót dnia")
+        return
+    if settings.brief_auto_send and brief.smtp_configured() and brief.recipients(db):
+        try:
+            res = brief.send(db, b)
+            log.info("raport mailowy: wysłano %s, błędy %s", len(res["sent"]), len(res["errors"]))
+        except Exception:
+            log.exception("raport mailowy")
 
 
 def _launchagents(install: bool, port: int) -> None:

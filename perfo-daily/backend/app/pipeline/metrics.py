@@ -49,6 +49,7 @@ class Frames:
     ads_asset_groups: pd.DataFrame = None  # type: ignore[assignment]
     ads_changes: pd.DataFrame = None       # type: ignore[assignment]
     competitor_prices: pd.DataFrame = None  # type: ignore[assignment]
+    merchant: pd.DataFrame = None           # type: ignore[assignment]
 
     def __post_init__(self):
         if self.ads_asset_groups is None:
@@ -57,6 +58,8 @@ class Frames:
             self.ads_changes = pd.DataFrame()
         if self.competitor_prices is None:
             self.competitor_prices = pd.DataFrame()
+        if self.merchant is None:
+            self.merchant = pd.DataFrame()
 
     @property
     def has_ads(self) -> bool:
@@ -94,7 +97,16 @@ def load_frames(db: Session, account: Account, run_date: dt.date, lookback_days:
         ads_asset_groups=_df(db, AdsAssetGroupDaily, account.key, start, run_date),
         ads_changes=_df(db, AdsChangeEvent, account.key, run_date - dt.timedelta(days=30), run_date),
         competitor_prices=_competitor_prices(db, account.key),
+        merchant=_merchant(db, account.key),
     )
+
+
+def _merchant(db: Session, account: str) -> pd.DataFrame:
+    from ..connectors import merchant
+    try:
+        return merchant.load(db, account)
+    except Exception:  # noqa: BLE001
+        return pd.DataFrame()
 
 
 def _competitor_prices(db: Session, account: str) -> pd.DataFrame:
@@ -530,6 +542,18 @@ def product_frame(f: Frames, window: int = 7) -> pd.DataFrame:
     acc = f.account
     out["break_even_roas"] = out["category"].map(lambda c: break_even_roas(acc, c))
     out["roas_w"] = _safe_div(out["conv_value_w"], out["cost_w"])
+    # P1-2: Merchant Center — dostępność i status z MC mają pierwszeństwo (Ads nie podaje ich wiarygodnie)
+    mc = f.merchant
+    out["mc_status"], out["mc_issues"] = None, None
+    if mc is not None and not mc.empty:
+        out["offer_key"] = out["item_id"].astype(str).str.lower().str.replace(r"^.*:", "", regex=True)
+        out = out.drop(columns=["mc_status", "mc_issues"]).merge(
+            mc.drop_duplicates("offer_id").rename(columns={"offer_id": "offer_key"}), on="offer_key", how="left")
+        out["availability"] = out["mc_availability"].fillna(out["availability"])
+        disapproved = out["mc_status"].eq("NOT_ELIGIBLE_OR_DISAPPROVED")
+        out["product_status"] = out["product_status"].where(~disapproved, "disapproved")
+        out = out.drop(columns=["mc_availability"])
+    out["mc_limited"] = out["mc_status"].eq("ELIGIBLE_LIMITED")
     # P1-4: ceny konkurencji po SKU (item_id w Ads = SKU x-komu)
     cp = f.competitor_prices
     price_cols = ["own_price", "cheapest_shop", "cheapest_price", "cheapest_promo", "diff_pln", "diff_pct", "competitor_url"]

@@ -20,13 +20,41 @@ from ..config import settings
 log = logging.getLogger("perfo.google_auth")
 
 SCOPES = ["https://www.googleapis.com/auth/analytics.readonly", "https://www.googleapis.com/auth/adwords",
+          "https://www.googleapis.com/auth/content",          # P1-2: Merchant Center (Merchant API, tylko odczyt raportów)
           "https://www.googleapis.com/auth/userinfo.email", "openid"]
+MERCHANT_SCOPE = "https://www.googleapis.com/auth/content"
 _pending: dict[str, dict] = {}
 _lock = threading.Lock()
 
 
 def token_path() -> Path:
     return settings.data_dir / "google_token.json"
+
+
+def _read_token() -> dict | None:
+    """Token Google: magazyn systemowy (P2-2) albo plik google_token.json."""
+    from .. import secret_store
+    raw = secret_store.get(secret_store.TOKEN_KEY)
+    if raw is None:
+        p = token_path()
+        if not p.exists():
+            return None
+        raw = p.read_text(encoding="utf-8")
+    return json.loads(raw)
+
+
+def _write_token(data: dict) -> None:
+    from .. import secret_store
+    raw = json.dumps(data)
+    if secret_store.put(secret_store.TOKEN_KEY, raw):
+        token_path().unlink(missing_ok=True)
+        return
+    p = token_path()
+    p.write_text(raw, encoding="utf-8")
+    try:
+        os.chmod(p, 0o600)
+    except OSError:
+        pass
 
 
 def client_config() -> dict | None:
@@ -39,16 +67,15 @@ def client_config() -> dict | None:
 
 
 def status() -> dict:
-    p = token_path()
     info = {"client_configured": client_config() is not None, "connected": False, "email": None, "connected_at": None,
             "scopes": []}
-    if p.exists():
-        try:
-            data = json.loads(p.read_text(encoding="utf-8"))
+    try:
+        data = _read_token()
+        if data:
             info.update({"connected": bool(data.get("refresh_token")), "email": data.get("email"),
                          "connected_at": data.get("connected_at"), "scopes": data.get("scopes", [])})
-        except Exception:
-            info["error"] = "uszkodzony plik tokenu"
+    except Exception:
+        info["error"] = "uszkodzony token"
     return info
 
 
@@ -92,29 +119,23 @@ def finish_flow(state: str, code: str) -> dict:
             "email": email, "connected_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds")}
     if not data["refresh_token"]:
         raise RuntimeError("Google nie zwrócił refresh tokenu — odłącz aplikację w koncie Google (Bezpieczeństwo → Aplikacje) i połącz ponownie")
-    p = token_path()
-    p.write_text(json.dumps(data), encoding="utf-8")
-    try:
-        os.chmod(p, 0o600)
-    except OSError:
-        pass
+    _write_token(data)
     return data
 
 
 def disconnect() -> None:
-    p = token_path()
-    if p.exists():
-        p.unlink()
+    from .. import secret_store
+    secret_store.put(secret_store.TOKEN_KEY, None)
+    token_path().unlink(missing_ok=True)
 
 
 def credentials():
     """google.oauth2.credentials.Credentials z zapisanego tokenu albo None."""
-    p = token_path()
     cfg = client_config()
-    if not p.exists() or cfg is None:
+    data = _read_token()
+    if not data or cfg is None:
         return None
     from google.oauth2.credentials import Credentials
-    data = json.loads(p.read_text(encoding="utf-8"))
     if not data.get("refresh_token"):
         return None
     return Credentials(token=data.get("token"), refresh_token=data["refresh_token"], token_uri=cfg["installed"]["token_uri"],
@@ -123,10 +144,8 @@ def credentials():
 
 
 def refresh_token_value() -> str | None:
-    p = token_path()
-    if not p.exists():
-        return None
     try:
-        return json.loads(p.read_text(encoding="utf-8")).get("refresh_token")
+        data = _read_token()
+        return data.get("refresh_token") if data else None
     except Exception:
         return None

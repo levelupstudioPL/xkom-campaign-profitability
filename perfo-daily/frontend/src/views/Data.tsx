@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import Backups from "./Backups";
 import Calibration from "./Calibration";
 import PricesPanel from "./PricesPanel";
+import MailingPanel from "./MailingPanel";
+import MerchantPanel from "./MerchantPanel";
 import { api, ApiError, type Account, type User } from "../api";
 import GooglePanel from "./GooglePanel";
 
@@ -138,7 +140,9 @@ export default function Data({ account, acc, user, canManage, onChanged }:
       </div>
 
       {canManage && <Calibration account={account} onChanged={onChanged} />}
+      {canManage && <MerchantPanel account={account} />}
       {canManage && <PricesPanel account={account} isAdmin={user.role === "admin"} />}
+      {user.role === "admin" && <MailingPanel accounts={user.accounts?.length ? user.accounts : ["xkom", "neonet"]} />}
       {user.role === "admin" && <Backups />}
 
       {user.role === "admin" && (

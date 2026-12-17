@@ -13,3 +13,4 @@ google-ads>=27.0
 google-auth-oauthlib>=1.2
 requests>=2.31
 anthropic>=0.40
+keyring>=25.0  # P2-2: Menedżer poświadczeń Windows / Pęk kluczy

@@ -208,6 +208,15 @@ krytyczne), wartość otwartych i zrobionych kart, aktywność zespołu w wybran
 wartość), wyniki weryfikacji z 30 dni (poprawa / bez zmian / brak danych, odzyskane zł/dzień), ostatnie importy per
 źródło i reguły flagowane do przeglądu (> 40% odrzuceń). Odświeża się co 2 minuty.
 
+## Nowe źródła i raporty (0.6–0.7)
+
+- **Performance Max**: grupy plików pobierane z Ads API (`asset_group`), reguły REC-PMAX-01..04.
+- **Historia zmian**: `change_event` (30 dni) — reguła REC-STRAT-CHG-01 i informacja „czy zmianę zrobiono” w weryfikacji; weryfikacja korygowana o grupę kontrolną (≥5 nieruszanych obiektów).
+- **Ceny konkurencji**: API monitoringu cen (`/api/meta.json`, `/api/ceny.csv`, HTTP Basic) → tabela `competitor_prices`, reguła REC-CENA-01. Ustawienia: Dane → Ceny konkurencji.
+- **Merchant Center**: Merchant API `reports:search` (`product_view`), zakres OAuth `content`; w Google Cloud włącz *Merchant API*. ID MC w Kalibracji konta. Reguła REC-FEED-04, dane zasilają REC-FEED-02.
+- **Skrót dnia i raport mailowy**: `app/brief.py`, generowany po cyklu o 7:00; SMTP i odbiorcy w Dane → Raport mailowy.
+- **Sekrety**: `app/secret_store.py` — Windows: Menedżer poświadczeń (`PERFO_KEYRING=0` wyłącza), macOS/Linux: `.env` z uprawnieniami 600 (`PERFO_KEYRING=1` wymusza Pęk kluczy). Test w CI: `PerfoDailyServer.exe --check-secrets`.
+
 ## Aktualizacje
 
 **Serwer (Windows) aktualizuje się sam** od 0.4.9: zadania Harmonogramu `PerfoDaily-Update` (codziennie 6:30, przed cyklem o 7:00) i `PerfoDaily-UpdateLogon` (5 min po zalogowaniu) uruchamiają `PerfoDailyServer.exe --self-update` — jeśli w repo publicznym jest nowsza wersja, instalator instaluje ją cicho i uruchamia serwer ponownie. Wyłączenie: `AUTO_UPDATE=false` w `.env` w katalogu danych. Log: `server.log` (`perfo.update`).

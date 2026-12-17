@@ -197,3 +197,31 @@ def prices_status(account: str, user: User = Depends(require_role("lead", "admin
     gen = db.scalar(select(func.max(CompetitorPrice.generated_at)).where(CompetitorPrice.account == account))
     return {"configured": price_monitor.configured(), "enabled_for_account": account in price_monitor.accounts(),
             "products": n, "pricier_than_5pct": more, "generated_at": gen}
+
+
+# ---------- P1-2: Merchant Center
+@router.get("/merchant/status")
+def merchant_status(account: str, user: User = Depends(require_role("lead", "admin")), db: Session = Depends(get_db)):
+    from ..connectors import merchant
+    require_account_access(account, user)
+    acc = db.get(Account, account)
+    return {"merchant_id": acc.merchant_id if acc else None, **merchant.summary(db, account)}
+
+
+@router.post("/merchant/sync")
+def merchant_sync(request: Request, account: str, user: User = Depends(require_role("lead", "admin")),
+                  db: Session = Depends(get_db)):
+    from ..connectors import merchant
+    require_account_access(account, user)
+    acc = db.get(Account, account)
+    if acc is None or not acc.merchant_id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Wpisz ID Merchant Center w Kalibracji konta")
+    if not merchant.has_scope():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Brak uprawnienia do Merchant Center — rozłącz i połącz ponownie konto Google")
+    try:
+        res = merchant.sync(db, acc)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
+    audit(db, request, user.id, "merchant_sync", "account", account, {"rows": res.get("rows")})
+    db.commit()
+    return res

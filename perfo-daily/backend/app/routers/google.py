@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from .. import web_export
+from .. import secret_store, web_export
 from ..config import settings
 from ..connectors import google_auth
 from ..db import get_db
@@ -33,6 +33,13 @@ _ENV_KEYS = {
     "price_monitor_user": "PRICE_MONITOR_USER",
     "price_monitor_password": "PRICE_MONITOR_PASSWORD",
     "price_monitor_accounts": "PRICE_MONITOR_ACCOUNTS",
+    "smtp_host": "SMTP_HOST",
+    "smtp_port": "SMTP_PORT",
+    "smtp_security": "SMTP_SECURITY",
+    "smtp_user": "SMTP_USER",
+    "smtp_password": "SMTP_PASSWORD",
+    "smtp_from": "SMTP_FROM",
+    "brief_auto_send": "BRIEF_AUTO_SEND",
 }
 
 
@@ -58,7 +65,12 @@ def google_status(user: User = Depends(current_user)):
         "price_monitor_user": settings.price_monitor_user,
         "price_monitor_password": _mask(settings.price_monitor_password),
         "price_monitor_accounts": settings.price_monitor_accounts,
+        "smtp_host": settings.smtp_host, "smtp_port": str(settings.smtp_port), "smtp_security": settings.smtp_security,
+        "smtp_user": settings.smtp_user, "smtp_password": _mask(settings.smtp_password), "smtp_from": settings.smtp_from,
+        "brief_auto_send": "true" if settings.brief_auto_send else "false",
     }, "claude_configured": bool(settings.anthropic_api_key), "web_configured": web_export.web_configured(),
+        "secrets_storage": secret_store.storage_name(),
+        "merchant_scope": "https://www.googleapis.com/auth/content" in (google_auth.status().get("scopes") or []),
         "can_edit": user.role == "admin"}
 
 
@@ -77,6 +89,13 @@ class GoogleSettingsIn(BaseModel):
     price_monitor_user: str | None = None
     price_monitor_password: str | None = None
     price_monitor_accounts: str | None = None
+    smtp_host: str | None = None
+    smtp_port: str | None = None
+    smtp_security: str | None = None
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    smtp_from: str | None = None
+    brief_auto_send: str | None = None
 
 
 @router.patch("/settings")
@@ -93,12 +112,26 @@ def save_settings(body: GoogleSettingsIn, request: Request, user: User = Depends
         val = val.strip()
         if field == "google_ads_login_customer_id":
             val = re.sub(r"[^0-9]", "", val)
-        setattr(settings, field, val)
+        typed: object = val
+        if field == "smtp_port":
+            if val and not val.isdigit():
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Port SMTP to liczba (zwykle 465 albo 587)")
+            typed = int(val or 587)
+        elif field == "smtp_security":
+            if val not in ("", "starttls", "ssl", "none"):
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Szyfrowanie SMTP: starttls, ssl albo none")
+            typed = val or "starttls"
+        elif field == "brief_auto_send":
+            typed = val.lower() in ("1", "true", "tak", "yes")
+        setattr(settings, field, typed)
         lines = [ln for ln in lines if not ln.startswith(key + "=")]
-        if val:
+        # P2-2: hasła i klucze do magazynu systemowego (gdy dostępny), reszta do .env
+        in_store = field in secret_store.SECRET_FIELDS and secret_store.put(key, val)
+        if val and not in_store:
             lines.append(f"{key}={val}")
         changed.append(key)
     env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    secret_store.protect(env_path)
     audit(db, request, user.id, "google_settings", detail={"keys": changed})
     db.commit()
     return google_status(user)

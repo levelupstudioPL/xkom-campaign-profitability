@@ -59,6 +59,12 @@ jobs:
         run: cd frontend && npm ci && npm run build
       - name: Serwer (PyInstaller)
         run: pyinstaller installer/perfo-server.spec --noconfirm --distpath dist --workpath build/pyinstaller
+      - name: Test zbudowanego serwera — magazyn sekretów (Menedżer poświadczeń)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\PerfoDailyServer\PerfoDailyServer.exe" -ArgumentList "--check-secrets" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Write-Error "Magazyn sekretów nie działa w zbudowanym serwerze (kod $($p.ExitCode))"; exit 1 }
+          Write-Host "OK: zapis/odczyt w Menedżerze poświadczeń"
       - name: Aplikacja desktopowa (Electron, NSIS + metadane electron-updater)
         run: cd desktop && npm ci && npx electron-builder --win --publish never
       - name: Test instalacji aplikacji (gdzie NSIS kładzie exe)

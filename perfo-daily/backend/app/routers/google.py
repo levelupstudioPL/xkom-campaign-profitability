@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from .. import secret_store, web_export
+from .. import predykcja_export, secret_store, web_export
 from ..config import settings
 from ..connectors import google_auth
 from ..db import get_db
@@ -40,6 +40,9 @@ _ENV_KEYS = {
     "smtp_password": "SMTP_PASSWORD",
     "smtp_from": "SMTP_FROM",
     "brief_auto_send": "BRIEF_AUTO_SEND",
+    "predykcja_repo": "PREDYKCJA_REPO",
+    "predykcja_token": "PREDYKCJA_TOKEN",
+    "predykcja_branch": "PREDYKCJA_BRANCH",
 }
 
 
@@ -68,7 +71,11 @@ def google_status(user: User = Depends(current_user)):
         "smtp_host": settings.smtp_host, "smtp_port": str(settings.smtp_port), "smtp_security": settings.smtp_security,
         "smtp_user": settings.smtp_user, "smtp_password": _mask(settings.smtp_password), "smtp_from": settings.smtp_from,
         "brief_auto_send": "true" if settings.brief_auto_send else "false",
+        "predykcja_repo": settings.predykcja_repo,
+        "predykcja_token": _mask(settings.predykcja_token),
+        "predykcja_branch": settings.predykcja_branch,
     }, "claude_configured": bool(settings.anthropic_api_key), "web_configured": web_export.web_configured(),
+        "predykcja_configured": predykcja_export.skonfigurowany(), "predykcja_last": _PRED_STAN,
         "secrets_storage": secret_store.storage_name(),
         "merchant_scope": "https://www.googleapis.com/auth/content" in (google_auth.status().get("scopes") or []),
         "can_edit": user.role == "admin"}
@@ -96,6 +103,9 @@ class GoogleSettingsIn(BaseModel):
     smtp_password: str | None = None
     smtp_from: str | None = None
     brief_auto_send: str | None = None
+    predykcja_repo: str | None = None
+    predykcja_token: str | None = None
+    predykcja_branch: str | None = None
 
 
 @router.patch("/settings")
@@ -174,6 +184,49 @@ def web_publish(request: Request, user: User = Depends(require_role("lead", "adm
     audit(db, request, user.id, "web_publish", detail={"commit": res.get("commit"), "bytes": res["bytes"]})
     db.commit()
     return {**res, "web_url": settings.web_url}
+
+
+_PRED_STAN: dict = {}
+
+
+class PredykcjaIn(BaseModel):
+    od: str | None = None   # jednorazowe uzupełnienie historii, np. 2025-08-01
+
+
+def _pred_w_tle(od, user_id: str):
+    import datetime as _dt
+
+    from ..db import SessionLocal
+    _PRED_STAN.clear()
+    _PRED_STAN.update({"status": "trwa", "od": od, "start": _dt.datetime.now().isoformat(timespec="seconds")})
+    try:
+        with SessionLocal() as db:
+            res = predykcja_export.publikuj(db, _dt.date.fromisoformat(od) if od else None)
+            _PRED_STAN.update({"status": "ok", **{k: res.get(k) for k in ("commit", "bytes", "linie")}})
+    except Exception as e:  # noqa: BLE001
+        _PRED_STAN.update({"status": "błąd", "blad": str(e)[:300]})
+    _PRED_STAN["koniec"] = _dt.datetime.now().isoformat(timespec="seconds")
+
+
+@router.post("/predykcja/publish")
+def predykcja_publish(body: PredykcjaIn, request: Request, user: User = Depends(require_role("lead", "admin")),
+                      db: Session = Depends(get_db)):
+    """Ruch Apple (GA4 + Ads) → predykcja/dane/ruch.json w repo predykcji. Działa w tle (historia może trwać minuty)."""
+    import datetime as _dt
+    import threading
+    if not predykcja_export.skonfigurowany():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Eksport do predykcji nie jest skonfigurowany (repo + token)")
+    if _PRED_STAN.get("status") == "trwa":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Eksport już trwa")
+    if body.od:
+        try:
+            _dt.date.fromisoformat(body.od)
+        except ValueError as e:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Data „od” w formacie RRRR-MM-DD") from e
+    audit(db, request, user.id, "predykcja_publish", detail={"od": body.od})
+    db.commit()
+    threading.Thread(target=_pred_w_tle, args=(body.od, user.id), daemon=True).start()
+    return {"started": True}
 
 
 @router.post("/disconnect")

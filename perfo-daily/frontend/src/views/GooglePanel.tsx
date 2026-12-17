@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type User } from "../api";
 
-type GStatus = { client_configured: boolean; connected: boolean; email?: string | null; connected_at?: string | null; can_edit: boolean; claude_configured: boolean; web_configured?: boolean; merchant_scope?: boolean; secrets_storage?: string; settings: Record<string, string> };
+type GStatus = { client_configured: boolean; connected: boolean; email?: string | null; connected_at?: string | null; can_edit: boolean; claude_configured: boolean; web_configured?: boolean; merchant_scope?: boolean; secrets_storage?: string; predykcja_configured?: boolean; predykcja_last?: Record<string, any>; settings: Record<string, string> };
 
 export default function GooglePanel({ user, onChanged }: { user: User; onChanged: () => void }) {
   const [st, setSt] = useState<GStatus | null>(null);
-  const [form, setForm] = useState({ google_oauth_client_id: "", google_oauth_client_secret: "", google_ads_developer_token: "", google_ads_login_customer_id: "", anthropic_api_key: "", anthropic_model: "", github_web_repo: "", github_web_token: "", github_web_branch: "", web_url: "" });
+  const [predOd, setPredOd] = useState("");
+  const [form, setForm] = useState({ google_oauth_client_id: "", google_oauth_client_secret: "", google_ads_developer_token: "", google_ads_login_customer_id: "", anthropic_api_key: "", anthropic_model: "", github_web_repo: "", github_web_token: "", github_web_branch: "", web_url: "", predykcja_repo: "", predykcja_token: "", predykcja_branch: "" });
   const [msg, setMsg] = useState<{ ok?: string; err?: string }>({});
   const [busy, setBusy] = useState(false);
   const [authUrl, setAuthUrl] = useState<string | null>(null);
@@ -13,7 +14,7 @@ export default function GooglePanel({ user, onChanged }: { user: User; onChanged
   const load = useCallback(async () => {
     try {
       const s = await api.googleStatus(); setSt(s);
-      setForm((f) => ({ ...f, google_oauth_client_id: s.settings.google_oauth_client_id || "", google_ads_login_customer_id: s.settings.google_ads_login_customer_id || "", anthropic_model: s.settings.anthropic_model || "", github_web_repo: s.settings.github_web_repo || "", github_web_branch: s.settings.github_web_branch || "", web_url: s.settings.web_url || "" }));
+      setForm((f) => ({ ...f, google_oauth_client_id: s.settings.google_oauth_client_id || "", google_ads_login_customer_id: s.settings.google_ads_login_customer_id || "", anthropic_model: s.settings.anthropic_model || "", github_web_repo: s.settings.github_web_repo || "", github_web_branch: s.settings.github_web_branch || "", web_url: s.settings.web_url || "", predykcja_repo: s.settings.predykcja_repo || "", predykcja_branch: s.settings.predykcja_branch || "" }));
     } catch (e) { setMsg({ err: e instanceof ApiError ? e.message : "Błąd" }); }
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -28,7 +29,7 @@ export default function GooglePanel({ user, onChanged }: { user: User; onChanged
     try {
       const body: Record<string, string> = {};
       for (const [k, v] of Object.entries(form)) if (v) body[k] = v;
-      setSt(await api.googleSettings(body)); setForm((f) => ({ ...f, google_oauth_client_secret: "", google_ads_developer_token: "", anthropic_api_key: "", github_web_token: "" }));
+      setSt(await api.googleSettings(body)); setForm((f) => ({ ...f, google_oauth_client_secret: "", google_ads_developer_token: "", anthropic_api_key: "", github_web_token: "", predykcja_token: "" }));
       setMsg({ ok: "Zapisano ustawienia Google." });
     } catch (e) { setMsg({ err: e instanceof ApiError ? e.message : "Błąd" }); }
     finally { setBusy(false); }
@@ -55,7 +56,17 @@ export default function GooglePanel({ user, onChanged }: { user: User; onChanged
     } catch (e) { setMsg({ err: e instanceof ApiError ? e.message : "Błąd" }); }
     finally { setBusy(false); }
   };
+  const publishPred = async () => {
+    setBusy(true); setMsg({});
+    try {
+      await api.predykcjaPublish(predOd || undefined);
+      setMsg({ ok: predOd ? `Eksport ruchu od ${predOd} ruszył w tle — historia może potrwać kilka minut. Wynik pojawi się poniżej.` : "Eksport ruchu ruszył w tle." });
+      const t = setInterval(async () => { const s = await api.googleStatus(); setSt(s); if (s.predykcja_last?.status !== "trwa") clearInterval(t); }, 5000);
+    } catch (e) { setMsg({ err: e instanceof ApiError ? e.message : "Błąd" }); }
+    finally { setBusy(false); }
+  };
   if (!st) return null;
+  const pl = st.predykcja_last || {};
 
   return (
     <div className="panel" style={{ marginBottom: 12 }}>
@@ -118,6 +129,27 @@ export default function GooglePanel({ user, onChanged }: { user: User; onChanged
             </>
           )}
           <button className="primary" disabled={busy || !st.web_configured} onClick={publishWeb}>Publikuj teraz</button>
+        </details>
+      )}
+      {(user.role === "lead" || user.role === "admin") && (
+        <details style={{ marginTop: 12 }}>
+          <summary className="small" style={{ cursor: "pointer" }}>Predykcja zakupów: ruch Apple z GA4 i Google Ads — {st.predykcja_configured ? <b>włączony</b> : "wyłączony"}</summary>
+          <p className="muted small">Po porannym cyklu serwer liczy agregat ruchu produktów Apple (wyświetlenia kart produktu i zakupy z GA4, Shopping/PMax i wyszukiwane hasła z Google Ads) i wypycha go jako <code>predykcja/dane/ruch.json</code> do repo aplikacji predykcji. Do repo trafia tylko suma dzień × konto × linia produktu. Historię premier (np. od 2025-08-01) uzupełnij raz przyciskiem poniżej.</p>
+          {st.can_edit && (
+            <>
+              <div className="row">
+                <div className="field" style={{ width: 320 }}><label>Repo predykcji (właściciel/nazwa)</label><input value={form.predykcja_repo} onChange={(e) => setForm({ ...form, predykcja_repo: e.target.value })} placeholder="levelupstudioPL/xkom-price-monitor" /></div>
+                <div className="field" style={{ width: 260 }}><label>Token GitHub {st.settings.predykcja_token ? `(zapisany ${st.settings.predykcja_token})` : "(puste = token podglądu web)"}</label><input type="password" value={form.predykcja_token} onChange={(e) => setForm({ ...form, predykcja_token: e.target.value })} placeholder="zostaw puste, by nie zmieniać" /></div>
+                <div className="field" style={{ width: 120 }}><label>Gałąź</label><input value={form.predykcja_branch} onChange={(e) => setForm({ ...form, predykcja_branch: e.target.value })} placeholder="main" /></div>
+              </div>
+              <button disabled={busy} onClick={save}>Zapisz ustawienia predykcji</button>{" "}
+            </>
+          )}
+          <div className="row" style={{ marginTop: 8, alignItems: "flex-end" }}>
+            <div className="field" style={{ width: 170 }}><label>Historia od (opcjonalnie)</label><input type="date" value={predOd} onChange={(e) => setPredOd(e.target.value)} /></div>
+            <button className="primary" disabled={busy || !st.predykcja_configured || pl.status === "trwa"} onClick={publishPred}>{predOd ? "Pobierz historię i wyślij" : "Wyślij ruch teraz"}</button>
+          </div>
+          {pl.status && <p className="small muted">Ostatni eksport: <b>{pl.status}</b>{pl.od ? ` (od ${pl.od})` : ""}{pl.linie != null ? ` · ${pl.linie} linii · commit ${(pl.commit || "").slice(0, 7)}` : ""}{pl.blad ? ` · ${pl.blad}` : ""}{pl.koniec ? ` · ${pl.koniec}` : ""}</p>}
         </details>
       )}
     </div>

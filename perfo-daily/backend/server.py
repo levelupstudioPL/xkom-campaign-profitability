@@ -116,6 +116,13 @@ def _run_daily() -> None:
                 log.info("podgląd web: commit %s", res.get("commit"))
             except Exception:
                 log.exception("publikacja podglądu web nieudana")
+        from app import predykcja_export
+        if predykcja_export.skonfigurowany():
+            try:
+                res = predykcja_export.publikuj(db)
+                log.info("predykcja: ruch.json commit %s (%s linii)", res.get("commit"), res.get("linie"))
+            except Exception:
+                log.exception("eksport ruchu do predykcji nieudany")
 
 
 def _launchagents(install: bool, port: int) -> None:

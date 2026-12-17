@@ -9,6 +9,8 @@
   check [--account xkom]                                  test połączeń z Google Ads API i GA4
   sync [--account xkom] [--days 3] [--sources ads_campaign,ga4_campaign]   pobranie danych z API
   purge-sessions
+  predykcja-ruch [--od 2025-08-01] [--do 2026-12-16] [--out ruch.json] [--bez-api]
+                                                          ruch Apple (GA4 + Ads) dla aplikacji predykcji zakupów
 """
 from __future__ import annotations
 
@@ -139,6 +141,26 @@ def cmd_publish_web(args):
         print(f"Opublikowano: commit {res.get('commit')} ({res['bytes']} B) → {res.get('url')}")
 
 
+def cmd_predykcja_ruch(args):
+    from . import predykcja_export as pe
+    od = dt.date.fromisoformat(args.od) if args.od else None
+    do = dt.date.fromisoformat(args.do) if args.do else None
+    with SessionLocal() as db:
+        sync_accounts_from_yaml(db)
+        if args.out:
+            import json
+            dane = pe.eksportuj(db, od, do, bez_api=args.bez_api)
+            Path(args.out).write_text(json.dumps(dane, ensure_ascii=False, indent=1), encoding="utf-8")
+            print(f"Zapisano {args.out}: {len(dane['linie'])} linii, zakres {dane['zakres']}")
+            for s in dane["status"]:
+                print(f"   [{s['konto']}] {s['zrodlo']}: {s['status']} {s.get('blad', '')}")
+            return
+        if not pe.skonfigurowany():
+            sys.exit("Brak PREDYKCJA_REPO / tokenu w .env — użyj --out plik.json albo uzupełnij konfigurację")
+        res = pe.publikuj(db, od, do, bez_api=args.bez_api)
+        print(f"Opublikowano ruch.json: {res['linie']} linii, commit {res.get('commit')} ({res['bytes']} B)")
+
+
 def cmd_purge(_):
     with SessionLocal() as db:
         purge_expired_sessions(db)
@@ -186,6 +208,12 @@ def main(argv=None):
     w = sub.add_parser("publish-web", help="eksport podglądu web i push do repo (albo --out plik.json bez pushu)")
     w.add_argument("--out")
     w.set_defaults(fn=cmd_publish_web)
+    pr = sub.add_parser("predykcja-ruch", help="ruch Apple z GA4 i Google Ads → predykcja/dane/ruch.json w repo predykcji")
+    pr.add_argument("--od", help="początek zakresu (domyślnie 7 dni wstecz); jednorazowo np. 2025-08-01")
+    pr.add_argument("--do", help="koniec zakresu (domyślnie wczoraj)")
+    pr.add_argument("--out", help="zapisz do pliku zamiast pushu")
+    pr.add_argument("--bez-api", action="store_true", help="tylko dane z bazy Perfo (bez zapytań do API)")
+    pr.set_defaults(fn=cmd_predykcja_ruch)
     args = p.parse_args(argv)
     init_db()
     args.fn(args)

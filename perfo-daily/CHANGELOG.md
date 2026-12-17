@@ -3,6 +3,9 @@
 Każde wydanie publikuje tę listę na stronie pobierania i w opisie wydania. Nowa wersja = nowy wpis na górze
 (format `## <wersja> — <data>`); publikacja bez wpisu dla swojej wersji się nie uda.
 
+## 0.4.11 — 2026-12-17
+- **Ruch Apple dla aplikacji „Predykcja zakupów”:** po porannym cyklu serwer liczy wyświetlenia kart produktu, koszyki i zakupy z GA4 oraz wyniki Shopping/PMax i wyszukiwane hasła z Google Ads dla linii Apple (iPhone, AirPods, Apple Watch; urządzenia i akcesoria osobno) i wypycha agregat dzień × konto × linia do repo predykcji. Konfiguracja i jednorazowe pobranie historii premier: Ustawienia Google → „Predykcja zakupów”. CLI: `python -m app.cli predykcja-ruch --od 2025-08-01`.
+
 ## 0.4.10 — 2026-12-17
 - **Sieci firmowe z inspekcją SSL (np. Fortinet):** serwer ufa też certyfikatom z systemu (Pęk kluczy macOS, magazyn certyfikatów Windows), więc logowanie Google, pobieranie danych, aktualizacje i Claude działają w biurze, gdy IT wgra certyfikat firmowy do systemu. Wyłączenie: `PERFO_SYSTEM_CERTS=0`.
 

@@ -3,6 +3,9 @@
 Każde wydanie publikuje tę listę na stronie pobierania i w opisie wydania. Nowa wersja = nowy wpis na górze
 (format `## <wersja> — <data>`); publikacja bez wpisu dla swojej wersji się nie uda.
 
+## 0.8.2 — 2026-12-21
+- Naprawiony „Błąd serwera” przy przeliczaniu listy w trakcie pobierania danych z Google Ads (baza była zajęta przez pobieranie dużego konta). Pobieranie, przeliczanie i poranny cykl idą teraz po kolei; gdy coś już trwa, aplikacja mówi to wprost zamiast pokazywać błąd.
+
 ## 0.8.1 — 2026-12-21
 - **„Nie pamiętasz hasła? Ustaw nowe”** na ekranie logowania: na komputerze, na którym działa serwer, od razu otwiera ustawianie nowego hasła i zdejmuje blokadę konta po zbyt wielu próbach (na innych komputerach podpowiada, by poprosić administratora).
 - Naprawiona niewidoczna ikona Perfo Daily w zasobniku Windows (plik ikony nie trafiał do instalatora).

@@ -93,6 +93,13 @@ def main() -> None:
 
 
 def _run_daily() -> None:
+    """Poranny cykl pod wspólną blokadą — czeka, aż skończy się ręczne pobieranie/przeliczanie."""
+    from app.heavy_lock import heavy_lock
+    with heavy_lock:
+        _run_daily_cycle()
+
+
+def _run_daily_cycle() -> None:
     """Codzienne zadanie: kopia bazy → sync z API → przeliczenie list → weryfikacja → podgląd web.
 
     Wynik (w tym błędy poszczególnych źródeł) trafia do tabeli daily_cycles — aplikacja pokazuje alert,

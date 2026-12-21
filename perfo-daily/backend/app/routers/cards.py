@@ -274,8 +274,14 @@ def pipeline_run(body: RunIn, request: Request, user: User = Depends(require_rol
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Nie ma takiego konta")
     require_account_access(acc.key, user)
     run_date = body.run_date or (dt.date.today() - dt.timedelta(days=1))
-    run = run_account(db, acc, run_date, dry_run=body.dry_run)
-    verified = verify_due(db, dt.date.today()) if not body.dry_run else 0
+    from ..heavy_lock import BUSY_MSG, heavy_lock
+    if not heavy_lock.acquire(blocking=False):
+        raise HTTPException(status.HTTP_409_CONFLICT, BUSY_MSG)
+    try:
+        run = run_account(db, acc, run_date, dry_run=body.dry_run)
+        verified = verify_due(db, dt.date.today()) if not body.dry_run else 0
+    finally:
+        heavy_lock.release()
     audit(db, request, user.id, "pipeline_run", "account", acc.key, {"run_date": run_date.isoformat(), "dry_run": body.dry_run})
     db.commit()
     return {"run_date": run_date, "status": run.status, "candidates": run.candidates, "cards": run.cards_created,

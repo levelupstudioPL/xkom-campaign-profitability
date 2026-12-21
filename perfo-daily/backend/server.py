@@ -161,6 +161,15 @@ def _run_daily() -> None:
                 except Exception as e:  # noqa: BLE001
                     log.exception("publikacja podglądu web nieudana")
                     problems.append(f"podgląd web: {e}")
+            from app import predykcja_export
+            if predykcja_export.skonfigurowany():
+                try:
+                    res = predykcja_export.publikuj(db)
+                    details["predykcja_ruch"] = {"commit": res.get("commit"), "linie": res.get("linie")}
+                    log.info("predykcja: ruch.json commit %s (%s linii)", res.get("commit"), res.get("linie"))
+                except Exception as e:  # noqa: BLE001
+                    log.exception("eksport ruchu do predykcji nieudany")
+                    problems.append(f"eksport ruchu do predykcji: {e}")
             status = "partial" if problems else "ok"
         except Exception as e:  # noqa: BLE001
             db.rollback()

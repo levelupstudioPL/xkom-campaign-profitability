@@ -133,6 +133,12 @@ class Settings(BaseSettings):
     github_web_branch: str = "main"
     web_url: str = ""              # adres strony Netlify (tylko do wyświetlenia w aplikacji)
 
+    # Eksport ruchu Apple do aplikacji „Predykcja zakupów” (repo prywatne z monitoringiem cen)
+    predykcja_repo: str = ""       # np. levelupstudioPL/xkom-price-monitor
+    predykcja_token: str = ""      # PAT contents:write do tego repo (puste = GITHUB_WEB_TOKEN)
+    predykcja_branch: str = "main"
+    predykcja_path: str = "predykcja/dane/ruch.json"
+
     @property
     def google_token_present(self) -> bool:
         if (self.data_dir / "google_token.json").exists():

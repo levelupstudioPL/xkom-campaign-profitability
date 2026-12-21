@@ -3,6 +3,10 @@
 Każde wydanie publikuje tę listę na stronie pobierania i w opisie wydania. Nowa wersja = nowy wpis na górze
 (format `## <wersja> — <data>`); publikacja bez wpisu dla swojej wersji się nie uda.
 
+## 0.8.0 — 2026-12-21
+- **Ruch Apple dla aplikacji „Predykcja zakupów”:** po porannym cyklu serwer liczy wyświetlenia kart produktu, koszyki i zakupy z GA4 oraz wyniki Shopping/PMax i wyszukiwane hasła z Google Ads dla linii Apple (iPhone, AirPods, Apple Watch; urządzenia i akcesoria osobno) i wypycha agregat dzień × konto × linia do repo predykcji. Konfiguracja i jednorazowe pobranie historii premier: Ustawienia Google → „Predykcja zakupów”. CLI: `python -m app.cli predykcja-ruch --od 2025-08-01`.
+- Token GitHub dla predykcji trzymany w Menedżerze poświadczeń (jak pozostałe sekrety); błąd eksportu widać w alercie porannego cyklu.
+
 ## 0.7.0 — 2026-12-17
 - **Skrót dnia (P1-6):** na zakładce „Dziś” krótkie podsumowanie poranka — per konto najważniejsza sprawa, zmiana kosztu i przychodu vs średnia 7 dni, praca zespołu i wyniki weryfikacji. Pisze go Claude (gdy jest klucz API, bez danych osobowych), w przeciwnym razie szablon.
 - **Raport mailowy (P1-6):** lista mailingowa w Dane → Raport mailowy (odbiorca może dostawać tylko wybrane konto), wysyłka automatycznie po porannym przeliczeniu, test na wybrany adres. Wymaga wpisania serwera poczty (SMTP) i hasła skrzynki.

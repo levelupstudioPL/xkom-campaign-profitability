@@ -1,0 +1,9 @@
+[Unit]
+Description=Perfo Daily — poranny cykl o 07:00
+
+[Timer]
+OnCalendar=*-*-* 07:00:00 Europe/Warsaw
+Persistent=true
+
+[Install]
+WantedBy=timers.target

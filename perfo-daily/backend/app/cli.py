@@ -167,6 +167,23 @@ def cmd_purge(_):
     print("OK")
 
 
+def cmd_reset_password(args):
+    """Serwer bez pulpitu (VPS): nowe hasło i zdjęcie blokady z konsoli, przez SSH."""
+    from .security import destroy_all_sessions
+    pw = _password(args)
+    with SessionLocal() as db:
+        u = db.scalar(select(User).where(User.email == args.email.lower()))
+        if u is None:
+            sys.exit("Nie ma takiego użytkownika")
+        u.password_hash = hash_password(pw)
+        u.must_change_password = False
+        u.is_active = True
+        u.failed_logins, u.locked_until = 0, None
+        destroy_all_sessions(db, u.id)
+        db.commit()
+        print(f"Nowe hasło ustawione, blokada zdjęta: {u.email}")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="perfo-daily")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -204,6 +221,10 @@ def main(argv=None):
     y.add_argument("--days", type=int, default=None)
     y.add_argument("--sources", default="")
     y.set_defaults(fn=cmd_sync)
+    rp = sub.add_parser("reset-password", help="nowe hasło + zdjęcie blokady (np. przez SSH na VPS)")
+    rp.add_argument("--email", required=True)
+    rp.add_argument("--password")
+    rp.set_defaults(fn=cmd_reset_password)
     sub.add_parser("purge-sessions").set_defaults(fn=cmd_purge)
     w = sub.add_parser("publish-web", help="eksport podglądu web i push do repo (albo --out plik.json bez pushu)")
     w.add_argument("--out")

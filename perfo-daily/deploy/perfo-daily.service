@@ -1,0 +1,21 @@
+[Unit]
+Description=Perfo Daily (serwer)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=perfo
+Group=perfo
+EnvironmentFile=/etc/perfo-daily/perfo.env
+WorkingDirectory=/opt/perfo-daily/current/backend
+ExecStart=/opt/perfo-daily/current/venv/bin/python server.py --host 127.0.0.1 --port 8000 --no-browser
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/perfo-daily
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Polecenia administracyjne Perfo Daily na serwerze, np.:
+#   sudo perfo-cli reset-password --email ktos@firma.pl
+#   sudo perfo-cli sync --account xkom --days 90
+set -euo pipefail
+set -a; . /etc/perfo-daily/perfo.env; set +a
+cd /opt/perfo-daily/current/backend
+exec sudo -E -u perfo /opt/perfo-daily/current/venv/bin/python -m app.cli "$@"

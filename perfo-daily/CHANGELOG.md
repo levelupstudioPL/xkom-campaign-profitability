@@ -3,6 +3,11 @@
 Każde wydanie publikuje tę listę na stronie pobierania i w opisie wydania. Nowa wersja = nowy wpis na górze
 (format `## <wersja> — <data>`); publikacja bez wpisu dla swojej wersji się nie uda.
 
+## 0.9.0 — 2026-12-21
+- **Serwer na VPS (P0-1):** nowa paczka „Serwer Linux” i instalacja jednym poleceniem na Ubuntu 24.04 / Debian 12 — HTTPS (Let's Encrypt), usługa działająca 24/7, poranny cykl o 7:00 bez włączonego komputera, codzienna aktualizacja o 6:30 z kopią bazy, zapora. Aplikacje na komputerach łączą się z serwerem przez „Zmień adres serwera”.
+- Reset hasła na serwerze bez pulpitu: `sudo perfo-cli reset-password --email …` (nowe hasło i zdjęcie blokady). Link „Nie pamiętasz hasła?” za serwerem w sieci nie otwiera resetu — działa tylko na komputerze z serwerem.
+- Blokada „pobieranie/przeliczanie” działa też między porannym cyklem a serwerem (osobne procesy).
+
 ## 0.8.2 — 2026-12-21
 - Naprawiony „Błąd serwera” przy przeliczaniu listy w trakcie pobierania danych z Google Ads (baza była zajęta przez pobieranie dużego konta). Pobieranie, przeliczanie i poranny cykl idą teraz po kolei; gdy coś już trwa, aplikacja mówi to wprost zamiast pokazywać błąd.
 

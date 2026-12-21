@@ -1,0 +1,7 @@
+[Unit]
+Description=Perfo Daily — aktualizacja do najnowszego wydania
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/perfo-update

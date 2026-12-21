@@ -1,0 +1,17 @@
+[Unit]
+Description=Perfo Daily — poranny cykl (pobranie danych, przeliczenie, weryfikacja, raport)
+After=network-online.target perfo-daily.service
+
+[Service]
+Type=oneshot
+User=perfo
+Group=perfo
+EnvironmentFile=/etc/perfo-daily/perfo.env
+WorkingDirectory=/opt/perfo-daily/current/backend
+ExecStart=/opt/perfo-daily/current/venv/bin/python server.py --run-daily
+TimeoutStartSec=3h
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/perfo-daily

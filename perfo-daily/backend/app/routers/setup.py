@@ -52,6 +52,8 @@ def _valid_reset(token: str) -> bool:
 
 def _local_only(request: Request) -> None:
     host = (request.client.host if request.client else "") or ""
+    if request.headers.get("x-forwarded-for"):
+        host = ""   # za reverse proxy (VPS) „127.0.0.1" to proxy, nie użytkownik — reset tylko przez SSH: cli reset-password
     if host not in ("127.0.0.1", "::1", "localhost", "testclient"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Tę operację wykonuje się z komputera, na którym działa serwer")
 

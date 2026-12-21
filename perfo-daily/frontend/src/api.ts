@@ -120,6 +120,7 @@ export const api = {
   webPublish: () => call<{ ok: boolean; commit?: string; bytes: number; web_url?: string }>("POST", "/api/google/web/publish"),
   googleAuth: () => call<{ auth_url: string; redirect_uri: string }>("POST", "/api/google/auth"),
   googleDisconnect: () => call<any>("POST", "/api/google/disconnect"),
+  resetRequest: () => call<{ reset_url: string }>("POST", "/api/setup/reset-request"),
   resetInfo: (token: string) => call<{ users: { email: string; name: string; role: string }[] }>("GET", `/api/setup/reset/${encodeURIComponent(token)}`),
   resetPassword: (body: { token: string; email: string; new_password: string }) => call<User>("POST", "/api/setup/reset", body),
   updateCheck: (force = false) => call<{ current: string; latest: string | null; available: boolean; page: string; notes?: string; error?: string; installed?: boolean; platform?: string; can_apply?: boolean; state?: { status: string; detail: string } }>("GET", `/api/update/check${force ? "?force=true" : ""}`),

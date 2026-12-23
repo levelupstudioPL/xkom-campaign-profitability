@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import Backups from "./Backups";
+import CloudPanel from "./CloudPanel";
 import Calibration from "./Calibration";
 import PricesPanel from "./PricesPanel";
 import MailingPanel from "./MailingPanel";
@@ -143,6 +144,7 @@ export default function Data({ account, acc, user, canManage, onChanged }:
       {canManage && <MerchantPanel account={account} />}
       {canManage && <PricesPanel account={account} isAdmin={user.role === "admin"} />}
       {user.role === "admin" && <MailingPanel accounts={user.accounts?.length ? user.accounts : ["xkom", "neonet"]} />}
+      {user.role === "admin" && <CloudPanel />}
       {user.role === "admin" && <Backups />}
 
       {user.role === "admin" && (

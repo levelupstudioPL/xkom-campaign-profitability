@@ -27,6 +27,7 @@ SECRET_FIELDS = {
     "price_monitor_password": "PRICE_MONITOR_PASSWORD",
     "smtp_password": "SMTP_PASSWORD",
     "predykcja_token": "PREDYKCJA_TOKEN",
+    "cloud_token": "CLOUD_TOKEN",
 }
 TOKEN_KEY = "GOOGLE_TOKEN_JSON"
 

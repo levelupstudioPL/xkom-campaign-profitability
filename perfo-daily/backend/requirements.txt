@@ -14,3 +14,4 @@ google-auth-oauthlib>=1.2
 requests>=2.31
 anthropic>=0.40
 keyring>=25.0  # P2-2: Menedżer poświadczeń Windows / Pęk kluczy
+pynacl>=1.5  # wersja bez serwera: szyfrowanie GitHub Secrets

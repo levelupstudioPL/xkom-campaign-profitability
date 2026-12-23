@@ -102,6 +102,15 @@ def web_configured() -> bool:
     return bool(settings.github_web_repo and settings.github_web_token)
 
 
+def _require_private(s: requests.Session, repo: str, headers: dict) -> None:
+    """Dane kont (kampanie, koszty, przychody) nie mogą trafić do publicznego repo — sprawdzane przed każdym zapisem."""
+    r = s.get(f"https://api.github.com/repos/{repo}", headers=headers, timeout=30)
+    if r.status_code != 200:
+        raise RuntimeError(f"GitHub: nie widzę repo {repo} ({r.status_code}) — sprawdź nazwę i token")
+    if not r.json().get("private", False):
+        raise RuntimeError(f"Repo {repo} jest publiczne — dane kont można wysyłać tylko do prywatnego repo")
+
+
 def push_to_github(content: bytes, *, repo: str | None = None, token: str | None = None, branch: str | None = None,
                    path: str = EXPORT_PATH, session: requests.Session | None = None) -> dict:
     """PUT /repos/{repo}/contents/{path} — tworzy lub aktualizuje plik (wymaga sha przy aktualizacji)."""
@@ -113,6 +122,7 @@ def push_to_github(content: bytes, *, repo: str | None = None, token: str | None
     s = session or requests.Session()
     headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
                "X-GitHub-Api-Version": "2022-11-28", "User-Agent": f"perfo-daily/{__version__}"}
+    _require_private(s, repo, headers)
     url = f"https://api.github.com/repos/{repo}/contents/{path}"
     sha = None
     r = s.get(url, headers=headers, params={"ref": branch}, timeout=30)

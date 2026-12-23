@@ -43,7 +43,7 @@ def _demo(day):
 
 
 def test_pmax_and_change_rules_fire_on_demo():
-    day = dt.date.today() - dt.timedelta(days=30)
+    day = dt.date(2026, 10, 14)   # stała data poza kalendarzem promocji (Black Friday tłumi reguły i test był zależny od dnia)
     _demo(day)
     with SessionLocal() as db:
         x = {c.rule_id for c in db.query(Card).filter_by(account="xkom", run_date=day)}

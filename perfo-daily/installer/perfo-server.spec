@@ -20,6 +20,7 @@ google_hidden = (collect_submodules("google.ads.googleads") + collect_submodules
                  + collect_submodules("google.api_core") + collect_submodules("grpc") + ["google.protobuf", "proto"]
                  + collect_submodules("anthropic") + ["httpx", "jiter", "distro", "sniffio", "anyio"]
                  + collect_submodules("keyring") + collect_submodules("jaraco")
+                 + collect_submodules("nacl") + ["_cffi_backend"]
                  + (collect_submodules("win32ctypes") if _sys.platform == "win32" else []))
 google_datas = copy_metadata("keyring") + collect_data_files("google.ads.googleads") + collect_data_files("google.analytics.data_v1beta") + collect_data_files("grpc")
 

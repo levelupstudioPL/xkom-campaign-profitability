@@ -25,6 +25,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 from sqlalchemy import select
 
+from .config import settings
 from .db import SessionLocal, init_db
 from .models import ROLES, Account, User
 from .pipeline.accounts import sync_accounts_from_yaml
@@ -184,6 +185,40 @@ def cmd_reset_password(args):
         print(f"Nowe hasło ustawione, blokada zdjęta: {u.email}")
 
 
+def cmd_seed_state(args):
+    """Chmura: pierwszy przebieg — użytkownicy, konta, kalibracja i lista mailingowa z serwera lokalnego."""
+    import json
+
+    from .cloud import import_state
+    f = Path(args.file)
+    if not f.exists() or not f.read_text(encoding="utf-8").strip():
+        print("Brak pliku stanu — pomijam")
+        return
+    init_db()
+    with SessionLocal() as db:
+        print("Stan:", import_state(db, json.loads(f.read_text(encoding="utf-8"))))
+
+
+def cmd_prune_raw(args):
+    """Usuwa surowe dane starsze niż N dni i kompaktuje bazę (chmura: mniejszy plik między przebiegami)."""
+    from sqlalchemy import delete, text
+
+    from .db import Base, engine
+    from .models import _Daily
+    cutoff = dt.date.today() - dt.timedelta(days=args.keep_days)
+    total = 0
+    with SessionLocal() as db:
+        for mapper in Base.registry.mappers:
+            cls = mapper.class_
+            if issubclass(cls, _Daily):
+                total += db.execute(delete(cls).where(cls.date < cutoff)).rowcount or 0
+        db.commit()
+    if settings.database_url.startswith("sqlite"):
+        with engine.connect() as c:
+            c.execution_options(isolation_level="AUTOCOMMIT").execute(text("VACUUM"))
+    print(f"Usunięto {total} wierszy starszych niż {cutoff}")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="perfo-daily")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -221,6 +256,12 @@ def main(argv=None):
     y.add_argument("--days", type=int, default=None)
     y.add_argument("--sources", default="")
     y.set_defaults(fn=cmd_sync)
+    ss = sub.add_parser("seed-state", help="chmura: wczytaj stan z serwera lokalnego do pustej bazy")
+    ss.add_argument("--file", required=True)
+    ss.set_defaults(fn=cmd_seed_state)
+    pr2 = sub.add_parser("prune-raw", help="usuń surowe dane starsze niż N dni + VACUUM")
+    pr2.add_argument("--keep-days", type=int, default=120)
+    pr2.set_defaults(fn=cmd_prune_raw)
     rp = sub.add_parser("reset-password", help="nowe hasło + zdjęcie blokady (np. przez SSH na VPS)")
     rp.add_argument("--email", required=True)
     rp.add_argument("--password")

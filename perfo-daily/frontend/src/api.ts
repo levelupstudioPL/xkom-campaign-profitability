@@ -58,6 +58,9 @@ export type RuleStat = {
 let csrf: string | null = null;
 export function setCsrf(t?: string | null) { csrf = t ?? null; }
 
+export type CloudRun = { id: number; status: string; conclusion: string | null; event: string; started_at: string | null; updated_at: string; url: string };
+export type CloudStatus = { configured: boolean; repo?: string; runs?: CloudRun[]; actions_url?: string; error?: string };
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
@@ -133,6 +136,9 @@ export const api = {
   calibrationHints: (key: string) => call<CalibrationHints>("GET", `/api/rules/account/${encodeURIComponent(key)}/hints`),
   health: () => call<Health>("GET", "/api/admin/health"),
   backups: () => call<{ backups: { name: string; bytes: number; created_at: string }[]; dir: string; copy_dir: string | null }>("GET", "/api/admin/backups"),
+  cloudStatus: () => call<CloudStatus>("GET", "/api/admin/cloud/status"),
+  cloudSetup: (body: { repo: string; token?: string; first_days?: string | null }) =>
+    call<{ repo: string; started: boolean; actions_url: string }>("POST", "/api/admin/cloud/setup", body),
   backupNow: () => call<{ name: string; bytes: number; copy: string | null }>("POST", "/api/admin/backups"),
   removeDemo: (account: string) => call<{ removed: Record<string, number>; recalculated: { status: string; cards: number } | null }>("DELETE", `/api/admin/demo?account=${encodeURIComponent(account)}`),
   pricesSync: (account: string) => call<{ rows: number; generated_at?: string; stale?: boolean; note?: string }>("POST", `/api/admin/prices/sync?account=${encodeURIComponent(account)}`),

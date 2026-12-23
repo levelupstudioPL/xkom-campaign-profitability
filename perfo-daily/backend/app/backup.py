@@ -36,6 +36,8 @@ def list_backups() -> list[dict]:
 
 
 def backup_now(tag: str | None = None) -> dict:
+    if settings.cloud:   # chmura: baza po każdym przebiegu ląduje w wydaniu „data" repo
+        return {"name": "chmura (wydanie data)", "path": None, "bytes": 0, "copy": None}
     src = db_path()
     if src is None or not src.exists():
         raise RuntimeError("Kopia działa tylko dla bazy SQLite")

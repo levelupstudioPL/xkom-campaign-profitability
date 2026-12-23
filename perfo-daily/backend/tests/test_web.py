@@ -1,3 +1,4 @@
+import pytest
 """Podgląd web: eksport JSON, push do GitHuba (zamockowany), endpoint publikacji, PKCE w OAuth."""
 import base64
 import datetime as dt
@@ -49,10 +50,12 @@ class _Resp:
 
 
 class _FakeGitHub:
-    def __init__(self, exists=True):
-        self.exists, self.put_body = exists, None
+    def __init__(self, exists=True, private=True):
+        self.exists, self.put_body, self.private = exists, None, private
 
     def get(self, url, **kw):
+        if url.endswith("/repos/o/r"):
+            return _Resp(200, {"private": self.private})
         return _Resp(200, {"sha": "old"}) if self.exists else _Resp(404, {})
 
     def put(self, url, headers=None, json=None, **kw):
@@ -70,6 +73,13 @@ def test_push_updates_with_sha_and_creates_without():
     s2 = _FakeGitHub(exists=False)
     web_export.push_to_github(b"{}", repo="o/r", token="tok", session=s2)
     assert "sha" not in s2.put_body
+
+
+def test_push_refuses_public_repo():
+    s = _FakeGitHub(private=False)
+    with pytest.raises(RuntimeError, match="publiczne"):
+        web_export.push_to_github(b"{}", repo="o/r", token="tok", session=s)
+    assert s.put_body is None
 
 
 def test_publish_endpoint_requires_config_and_role(client):

@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from .. import backup
+from ..config import settings
 from ..db import get_db
 from ..deps import current_user, require_account_access, require_role
 from ..models import (
@@ -223,5 +226,39 @@ def merchant_sync(request: Request, account: str, user: User = Depends(require_r
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
     audit(db, request, user.id, "merchant_sync", "account", account, {"rows": res.get("rows")})
+    db.commit()
+    return res
+
+
+# ---------------------------------------------------------------- wersja bez serwera (GitHub Actions)
+
+class CloudSetupIn(BaseModel):
+    repo: str
+    token: str | None = None      # puste = zapamiętany
+    first_days: str | None = "90"
+
+
+@router.get("/cloud/status")
+def cloud_status(_: User = Depends(require_role("admin"))):
+    from .. import cloud
+    return cloud.status()
+
+
+@router.post("/cloud/setup")
+def cloud_setup(body: CloudSetupIn, request: Request, user: User = Depends(require_role("admin")),
+                db: Session = Depends(get_db)):
+    """Przenosi poranny cykl do prywatnego repo: sekrety, workflow, pierwszy przebieg. Powtórka = aktualizacja."""
+    from .. import cloud
+    token = (body.token or "").strip() or settings.cloud_token
+    if not token:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Podaj token GitHub")
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+", body.repo.strip()):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Repo w formacie właściciel/nazwa, np. levelupstudioPL/perfo-daily-cloud")
+    try:
+        res = cloud.setup(db, body.repo, token, first_days=body.first_days)
+    except RuntimeError as e:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e
+    cloud.remember(body.repo, token)
+    audit(db, request, user.id, "cloud_setup", "repo", res["repo"], {"started": res["started"]})
     db.commit()
     return res

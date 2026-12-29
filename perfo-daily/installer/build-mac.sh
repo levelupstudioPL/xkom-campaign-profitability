@@ -37,6 +37,7 @@ cat > "$STAGE/Czytaj mnie.txt" <<TXT
 Perfo Daily $VERSION — instalacja na macOS
 
 1. Przeciągnij "Perfo Daily Server" i "Perfo Daily" do folderu Applications.
+   Aktualizacja: wybierz "Zastąp" przy obu, potem uruchom najpierw "Perfo Daily Server" (sam zamknie starszą wersję).
 2. Komputer prowadzącego (lead): uruchom "Perfo Daily Server" — przy pierwszym starcie macOS zapyta o zgodę
    (aplikacja nie jest podpisana certyfikatem Apple): Ustawienia systemowe → Prywatność i ochrona → "Otwórz mimo to",
    albo prawy klik na aplikacji → Otwórz. Serwer otworzy przeglądarkę z kreatorem konta administratora

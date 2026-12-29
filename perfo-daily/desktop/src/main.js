@@ -58,6 +58,7 @@ function createWindow() {
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
+      additionalArguments: ["--perfo-version=" + app.getVersion()],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -227,11 +228,14 @@ function badgeImage(n, size) {
 }
 
 // ------------------------------------------------------------------ cykl życia
-const gotLock = app.requestSingleInstanceLock();
+const gotLock = app.requestSingleInstanceLock({ version: app.getVersion() });
 if (!gotLock) {
   app.quit();
 } else {
-  app.on("second-instance", () => { if (win) { win.show(); win.focus(); } });
+  app.on("second-instance", (_e, _argv, _cwd, data) => {
+    // po podmianie aplikacji w Applications stara wersja nadal działa w tle — ustąp miejsca nowej
+    if (data && data.version && data.version !== app.getVersion()) { quitting = true; app.relaunch(); app.exit(0); return; }
+    if (win) { win.show(); win.focus(); } });
   app.whenReady().then(() => {
     loadConfig();
     // uprawnienia stron: nic poza powiadomieniami

@@ -83,6 +83,8 @@ def main() -> None:
         from app.main import app
         uvicorn.run(app, host=args.host, port=args.port, log_config=None, access_log=False)
         return
+    if _port_in_use(args.host, args.port) and sys.platform == "darwin" and getattr(sys, "frozen", False):
+        _replace_older_server(args.host, args.port)
     if _port_in_use(args.host, args.port):
         # serwer już działa (np. drugi klik w skrót) — tylko otwórz przeglądarkę
         if not args.no_browser:
@@ -245,11 +247,20 @@ def _launchagents(install: bool, port: int) -> None:
         "pl.levelupstudio.perfodaily.server": {"ProgramArguments": [exe, "--no-browser", "--port", str(port)], "RunAtLoad": True, "KeepAlive": False},
         "pl.levelupstudio.perfodaily.daily": {"ProgramArguments": [exe, "--run-daily"], "StartCalendarInterval": {"Hour": 7, "Minute": 0}},
     }
+    if install and (exe.startswith("/Volumes/") or "/AppTranslocation/" in exe):
+        log.warning("uruchomiono spoza Applications (%s) — autostart pominięty", exe)
+        return
     for label, body in items.items():
         plist = agents / f"{label}.plist"
         if install:
             if plist.exists():
-                continue
+                try:
+                    if plistlib.loads(plist.read_bytes()).get("ProgramArguments") == body["ProgramArguments"]:
+                        continue
+                except Exception:  # noqa: BLE001 — uszkodzony wpis zapisujemy od nowa
+                    log.warning("nieczytelny %s", plist)
+                # wpis wskazuje inną (starą) kopię aplikacji; bez unload, bo zamknęłoby to działający serwer
+                subprocess.run(["launchctl", "remove", label], check=False) if label.endswith(".daily") else None
             plist.write_bytes(plistlib.dumps({"Label": label, **body, "StandardOutPath": "/tmp/perfodaily.log", "StandardErrorPath": "/tmp/perfodaily.log"}))
             subprocess.run(["launchctl", "load", str(plist)], check=False)
             log.info("zarejestrowano %s", label)
@@ -257,6 +268,57 @@ def _launchagents(install: bool, port: int) -> None:
             subprocess.run(["launchctl", "unload", str(plist)], check=False)
             plist.unlink()
             log.info("usunięto %s", label)
+
+
+def _is_older(running: str | None, mine: str) -> bool:
+    def t(v: str) -> tuple[int, ...]:
+        return tuple(int(x) for x in v.split("."))
+    try:
+        return bool(running) and t(running) < t(mine)
+    except ValueError:
+        return False
+
+
+def _replace_older_server(host: str, port: int) -> bool:
+    """macOS: podmiana aplikacji w Applications nie zamyka działającego serwera, więc nowa wersja łączyła się ze starą.
+    Jeśli na porcie działa starszy Perfo Daily tego użytkownika — kończy go i zwalnia port."""
+    import json
+    import signal
+    import subprocess
+    import time
+    import urllib.request
+
+    from app import __version__
+    log = logging.getLogger("perfo.update")
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(f"http://{host}:{port}/api/setup/status", timeout=5) as r:
+            running = json.load(r).get("version")
+    except Exception as e:  # noqa: BLE001 — to nie Perfo Daily albo nie odpowiada: nie ruszamy cudzego programu
+        log.warning("nie rozpoznaję programu na porcie %s: %s", port, e)
+        return False
+    if not _is_older(running, __version__):
+        return False
+    try:
+        out = subprocess.run(["/usr/sbin/lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"], capture_output=True, text=True, timeout=15)
+        pids = [int(x) for x in out.stdout.split()]
+        for pid in pids:
+            cmd = subprocess.run(["/bin/ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True, timeout=15).stdout
+            if "PerfoDailyServer" in cmd and pid != os.getpid():
+                os.kill(pid, signal.SIGTERM)
+        for i in range(40):
+            if not _port_in_use(host, port):
+                log.info("zamknięto starszy serwer %s, uruchamiam %s", running, __version__)
+                return True
+            if i == 20:
+                for pid in pids:
+                    cmd = subprocess.run(["/bin/ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True, timeout=15).stdout
+                    if "PerfoDailyServer" in cmd:
+                        os.kill(pid, signal.SIGKILL)
+            time.sleep(0.5)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        log.exception("nie udało się zamknąć starszego serwera")
+    return False
 
 
 def _port_in_use(host: str, port: int) -> bool:

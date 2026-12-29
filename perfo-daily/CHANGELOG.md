@@ -3,6 +3,10 @@
 Każde wydanie publikuje tę listę na stronie pobierania i w opisie wydania. Nowa wersja = nowy wpis na górze
 (format `## <wersja> — <data>`); publikacja bez wpisu dla swojej wersji się nie uda.
 
+## 0.11.1 — 2026-12-29
+- **Mac: aktualizacja przez przeciągnięcie wreszcie działa od razu.** Nowa wersja serwera sama zamyka starszą, która działała w tle (wcześniej aplikacja łączyła się ze starą i pokazywała stary numer). Autostart przestawia się na nową kopię aplikacji.
+- Aplikacja desktopowa pokazuje swój prawdziwy numer wersji (wcześniej zawsze 0.7.0).
+
 ## 0.11.0 — 2026-12-29
 - **Chmura, etap 2 — wspólna baza (Neon):** Dane → „Wspólna baza (Neon)” → wklej adres bazy. Aplikacja kopiuje do niej użytkowników, karty, „Zrobione” i kalibrację, a adres przekazuje do chmury. Od następnego cyklu listy policzone w chmurze widać w aplikacji, a obsłużone karty widzi cykl. Surowe dane Ads i GA4 zostają poza bazą.
 - Gdy działa chmura, komputer z serwerem nie wysyła już drugiego raportu mailowego, a przy wspólnej bazie nie liczy list drugi raz.

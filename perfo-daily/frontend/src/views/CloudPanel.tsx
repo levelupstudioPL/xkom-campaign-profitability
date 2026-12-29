@@ -47,7 +47,7 @@ export default function CloudPanel() {
         <ol className="small">
           <li>Na GitHubie utwórz <b>prywatne</b>, puste repo, np. <code>levelupstudioPL/perfo-daily-cloud</code>.</li>
           <li>Utwórz token (Settings → Developer settings → Fine-grained tokens) tylko do tego repo, z uprawnieniami
-            <b> Contents</b>, <b>Secrets</b> i <b>Actions</b>: Read and write.</li>
+            <b> Actions</b>, <b>Contents</b>, <b>Secrets</b> i <b>Workflows</b>: Read and write.</li>
           <li>Wpisz poniżej i kliknij „Przenieś do chmury”.</li>
         </ol>
       )}

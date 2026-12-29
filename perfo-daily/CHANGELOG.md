@@ -3,6 +3,10 @@
 Każde wydanie publikuje tę listę na stronie pobierania i w opisie wydania. Nowa wersja = nowy wpis na górze
 (format `## <wersja> — <data>`); publikacja bez wpisu dla swojej wersji się nie uda.
 
+## 0.10.1 — 2026-12-29
+- Naprawione pobieranie GA4: błąd „401 Request had invalid authentication credentials” pojawiał się po godzinie od połączenia konta Google, bo aplikacja nie odświeżała tokenu. Ponowne łączenie konta nie jest potrzebne.
+- Instrukcja tokenu GitHub w panelu „Chmura” wymienia też wymagane uprawnienie **Workflows**.
+
 ## 0.10.0 — 2026-12-23
 - **Chmura, etap 1 — poranny cykl bez włączonego komputera:** Dane → „Chmura” → „Przenieś do chmury”. Aplikacja zapisuje w Twoim **prywatnym** repo GitHub zaszyfrowane sekrety (ustawienia, klucze, połączenie Google, użytkownicy i kalibracja), workflow cyklu i uruchamia pierwsze pobranie 90 dni. Od tej chwili co rano GitHub Actions pobiera dane, przelicza listy, weryfikuje poprawki i wysyła raport; baza zostaje w wydaniu „data” tego repo. Status ostatniego przebiegu i przycisk „Uruchom cykl teraz” są w tym samym panelu.
 - **Ochrona danych:** eksport podglądu web i ruchu do predykcji odmawia zapisu do publicznego repo (dane kont tylko do prywatnych).

@@ -115,7 +115,7 @@ def finish_flow(state: str, code: str) -> dict:
             email = r.json().get("email")
     except Exception:
         pass
-    data = {"refresh_token": creds.refresh_token, "token": creds.token, "scopes": list(creds.scopes or SCOPES),
+    data = {"refresh_token": creds.refresh_token, "scopes": list(creds.scopes or SCOPES),
             "email": email, "connected_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds")}
     if not data["refresh_token"]:
         raise RuntimeError("Google nie zwrócił refresh tokenu — odłącz aplikację w koncie Google (Bezpieczeństwo → Aplikacje) i połącz ponownie")
@@ -138,9 +138,10 @@ def credentials():
     from google.oauth2.credentials import Credentials
     if not data.get("refresh_token"):
         return None
-    return Credentials(token=data.get("token"), refresh_token=data["refresh_token"], token_uri=cfg["installed"]["token_uri"],
-                       client_id=cfg["installed"]["client_id"], client_secret=cfg["installed"]["client_secret"],
-                       scopes=data.get("scopes") or SCOPES)
+    # token=None celowo: zapisany token dostępu żyje godzinę, a bez daty wygaśnięcia google-auth uznaje go za wiecznie
+    # ważny i nie odświeża (GA4: 401 po godzinie od połączenia konta). Bez niego pierwsze wywołanie pobiera świeży.
+    return Credentials(token=None, refresh_token=data["refresh_token"], token_uri=cfg["installed"]["token_uri"],
+                       client_id=cfg["installed"]["client_id"], client_secret=cfg["installed"]["client_secret"])
 
 
 def refresh_token_value() -> str | None:

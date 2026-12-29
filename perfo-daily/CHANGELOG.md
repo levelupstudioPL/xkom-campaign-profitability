@@ -3,6 +3,10 @@
 Każde wydanie publikuje tę listę na stronie pobierania i w opisie wydania. Nowa wersja = nowy wpis na górze
 (format `## <wersja> — <data>`); publikacja bez wpisu dla swojej wersji się nie uda.
 
+## 0.11.2 — 2026-12-29
+- Podłączanie wspólnej bazy (Neon) trwa sekundy zamiast kilkunastu minut — karty są kopiowane paczkami.
+- Godziny cyklu, importów i przeliczeń są w czasie polskim (wcześniej pokazywały się o godzinę wcześniej).
+
 ## 0.11.1 — 2026-12-29
 - **Mac: aktualizacja przez przeciągnięcie wreszcie działa od razu.** Nowa wersja serwera sama zamyka starszą, która działała w tle (wcześniej aplikacja łączyła się ze starą i pokazywała stary numer). Autostart przestawia się na nową kopię aplikacji.
 - Aplikacja desktopowa pokazuje swój prawdziwy numer wersji (wcześniej zawsze 0.7.0).

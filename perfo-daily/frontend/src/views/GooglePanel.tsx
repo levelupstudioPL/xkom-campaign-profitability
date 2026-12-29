@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError, type User } from "../api";
+import { dateTime, api, ApiError, type User } from "../api";
 
 type GStatus = { client_configured: boolean; connected: boolean; email?: string | null; connected_at?: string | null; can_edit: boolean; claude_configured: boolean; web_configured?: boolean; merchant_scope?: boolean; secrets_storage?: string; predykcja_configured?: boolean; predykcja_last?: Record<string, any>; settings: Record<string, string> };
 
@@ -77,7 +77,7 @@ export default function GooglePanel({ user, onChanged }: { user: User; onChanged
         <div className="warn">Nowa wersja korzysta też z Merchant Center. Kliknij <b>Rozłącz konto Google</b>, a potem <b>Połącz konto Google</b> i zaakceptuj dodatkowe uprawnienie (tylko odczyt).</div>
       )}
       <p className="small">
-        Konto Google: {st.connected ? <><b style={{ color: "var(--good)" }}>połączone</b> {st.email ? `(${st.email})` : ""}{st.connected_at ? ` · ${new Date(st.connected_at).toLocaleString("pl-PL")}` : ""}</> : <b style={{ color: "var(--critical)" }}>niepołączone</b>}
+        Konto Google: {st.connected ? <><b style={{ color: "var(--good)" }}>połączone</b> {st.email ? `(${st.email})` : ""}{st.connected_at ? ` · ${dateTime(st.connected_at)}` : ""}</> : <b style={{ color: "var(--critical)" }}>niepołączone</b>}
         &nbsp;·&nbsp; klient OAuth: {st.client_configured ? "skonfigurowany" : <span style={{ color: "var(--critical)" }}>brak</span>}
         &nbsp;·&nbsp; Google Ads: dostęp przez projekt Google Cloud (developer token nie jest już wymagany)
       </p>

@@ -108,8 +108,10 @@ def connect(raw: str) -> dict:
                         continue
                     rows = [_fit(t, dict(r._mapping)) for r in s.execute(select(t))]
                     dst.execute(t.delete())
-                    for i in range(0, len(rows), 500):
-                        dst.execute(t.insert(), rows[i:i + 500])
+                    # jeden INSERT na paczkę: pg8000 wysyła executemany wiersz po wierszu (sekundy vs kilkanaście minut)
+                    # wszystkie wiersze mają komplet kolumn, bo pochodzą z SELECT całej tabeli
+                    for i in range(0, len(rows), 200):
+                        dst.execute(t.insert().values(rows[i:i + 200]))
                     counts[t.name] = len(rows)
                     pk = list(t.primary_key.columns)[0]
                     if pk.autoincrement is True:      # po wstawieniu gotowych id licznik musi ruszyć od następnego

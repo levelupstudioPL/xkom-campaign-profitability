@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError, type CloudRun, type CloudStatus } from "../api";
+import { dateTime, api, ApiError, type CloudRun, type CloudStatus } from "../api";
 
 // Wersja bez serwera: poranny cykl w GitHub Actions w prywatnym repo (sekrety, workflow, dane — jednym kliknięciem).
 const STATUS: Record<string, string> = { success: "udany", failure: "błąd", cancelled: "przerwany", skipped: "pominięty" };
@@ -68,7 +68,7 @@ export default function CloudPanel() {
       </div>
       {st.error && <div className="error" style={{ marginTop: 8 }}>{st.error}</div>}
       {last && <p className="small" style={{ marginTop: 8 }}>Ostatni przebieg: <b>{partial ? (rep.status === "error" ? "błąd" : "częściowy — brakuje części danych") : runLabel(last)}</b>
-        {last.started_at && <> · {new Date(last.started_at).toLocaleString("pl-PL")}</>} · <a href={last.url} target="_blank" rel="noreferrer">log</a>
+        {last.started_at && <> · {dateTime(last.started_at)}</>} · <a href={last.url} target="_blank" rel="noreferrer">log</a>
         {st.actions_url && <> · <a href={st.actions_url} target="_blank" rel="noreferrer">wszystkie</a></>}</p>}
       {rep && <p className="muted small">Karty: {Object.entries(rep.cards).map(([k, n]) => `${k} ${n ?? "—"}`).join(", ") || "brak"}
         {" · "}{rep.mail ? `raport mailowy: wysłano ${rep.mail.sent}${rep.mail.errors ? `, błędy ${rep.mail.errors}` : ""}` : "raport mailowy nie został wysłany (brak odbiorców albo serwera poczty)"}</p>}

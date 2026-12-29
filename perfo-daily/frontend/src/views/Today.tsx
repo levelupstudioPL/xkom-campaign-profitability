@@ -1,6 +1,6 @@
 import BriefPanel from "./BriefPanel";
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError, pln, num, type Account, type Card, type Summary, type User } from "../api";
+import { dateTime, api, ApiError, pln, num, type Account, type Card, type Summary, type User } from "../api";
 import { CardItem } from "./CardItem";
 
 export default function Today({ account, acc, user, canManage, claude }: { account: string; acc?: Account; user: User; canManage: boolean; claude: boolean }) {
@@ -61,7 +61,7 @@ export default function Today({ account, acc, user, canManage, claude }: { accou
   return (
     <div>
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
-        <div><h1>Dziś — {acc?.name}</h1><span className="muted small">Dane za {runDate} · lista z przeliczenia {acc?.last_run?.finished_at ? new Date(acc.last_run.finished_at).toLocaleString("pl-PL") : runDate}</span></div>
+        <div><h1>Dziś — {acc?.name}</h1><span className="muted small">Dane za {runDate} · lista z przeliczenia {acc?.last_run?.finished_at ? dateTime(acc.last_run.finished_at) : runDate}</span></div>
         <div className="row">
           {canManage && <button disabled={busy} onClick={runNow}>{busy ? "Liczę…" : "Przelicz"}</button>}
           <button className="ghost" onClick={load}>Odśwież</button>

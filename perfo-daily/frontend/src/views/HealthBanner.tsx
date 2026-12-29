@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError, type Health, type User } from "../api";
+import { dateTime, api, ApiError, type Health, type User } from "../api";
 
 // P0-5 alert o nieudanym porannym cyklu + P0-3 ostrzeżenie o danych demo. Odświeżane co 10 min.
 export default function HealthBanner({ user, account, onChanged }: { user: User; account: string; onChanged: () => void }) {
@@ -46,7 +46,7 @@ export default function HealthBanner({ user, account, onChanged }: { user: User;
       {manager && h.alert && (
         <div className={h.alert === "error" ? "error banner" : "warn banner"}>
           <b>{h.reason}</b>
-          {h.last && <span className="muted small"> · ostatni cykl {new Date(h.last.started_at).toLocaleString("pl-PL")} ({h.last.status})</span>}
+          {h.last && <span className="muted small"> · ostatni cykl {dateTime(h.last.started_at)} ({h.last.status})</span>}
           {h.last?.problems?.length ? <> · <button className="link" onClick={() => setOpen(!open)}>{open ? "ukryj" : `szczegóły (${h.last.problems.length})`}</button></> : null}
           {open && <ul className="small">{h.last!.problems.map((p, i) => <li key={i}>{p}</li>)}</ul>}
         </div>

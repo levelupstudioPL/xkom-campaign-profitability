@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError } from "../api";
+import { dateTime, api, ApiError } from "../api";
 
 // P1-2: stan produktów w Merchant Center (odrzucone, niedostępne) + ręczne pobranie.
 export default function MerchantPanel({ account }: { account: string }) {
@@ -23,7 +23,7 @@ export default function MerchantPanel({ account }: { account: string }) {
       {msg.ok && <div className="ok">{msg.ok}</div>}
       {!st.merchant_id ? <p className="small">Wpisz <b>Merchant Center ID</b> w Kalibracji konta (liczba z adresu merchants.google.com).</p>
         : !st.scope_granted ? <div className="warn">Konto Google jest połączone bez uprawnienia do Merchant Center. W „Połączenie z Google” kliknij <b>Rozłącz</b>, a potem <b>Połącz konto Google</b> i zaakceptuj nowe uprawnienie. W Google Cloud włącz też <b>Merchant API</b> (APIs &amp; Services → Library).</div>
-        : <p className="small">Konto MC <b>{st.merchant_id}</b>: {st.products.toLocaleString("pl-PL")} produktów, odrzucone <b>{st.disapproved}</b>, niedostępne <b>{st.out_of_stock}</b>{st.fetched_at ? ` · stan z ${new Date(st.fetched_at).toLocaleString("pl-PL")}` : " · jeszcze nie pobrano"}.</p>}
+        : <p className="small">Konto MC <b>{st.merchant_id}</b>: {st.products.toLocaleString("pl-PL")} produktów, odrzucone <b>{st.disapproved}</b>, niedostępne <b>{st.out_of_stock}</b>{st.fetched_at ? ` · stan z ${dateTime(st.fetched_at)}` : " · jeszcze nie pobrano"}.</p>}
       {st.merchant_id && st.scope_granted && <button disabled={busy} onClick={sync}>Pobierz z Merchant Center</button>}
     </div>
   );

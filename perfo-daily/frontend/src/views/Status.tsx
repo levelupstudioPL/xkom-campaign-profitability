@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError, pln } from "../api";
+import { dateTime, api, ApiError, pln } from "../api";
 
 type Fresh = { date_max: string | null; age_days: number | null; level: "ok" | "warn" | "bad" | "none" };
 type AccStatus = {
@@ -81,7 +81,7 @@ function AccountPanel({ a }: { a: AccStatus }) {
         <div className="kpi">
           <div className="row" style={{ justifyContent: "space-between" }}><span className="l">Przeliczenie</span><Chip level={runLevel} text={a.run ? a.run.status : "brak"} /></div>
           <div className="v" style={{ fontSize: 15 }}>{a.run ? `${a.run.cards} kart z ${a.run.candidates} sygnałów` : "—"}</div>
-          <div className="muted small">{a.run?.finished_at ? new Date(a.run.finished_at).toLocaleString("pl-PL") : ""}</div>
+          <div className="muted small">{a.run?.finished_at ? dateTime(a.run.finished_at) : ""}</div>
         </div>
         <div className="kpi">
           <div className="row" style={{ justifyContent: "space-between" }}><span className="l">Obsługa listy dnia</span><Chip level={listLevel} text={`${a.list.handled}/${a.list.shortlist}`} /></div>
@@ -108,7 +108,7 @@ function AccountPanel({ a }: { a: AccStatus }) {
           {a.team.length === 0 ? <p className="muted small">Brak aktywności w wybranym okresie.</p> : (
             <table><thead><tr><th>Osoba</th><th>Zrobione</th><th>Odłożone</th><th>Odrzucone</th><th>Wartość zrobionych</th><th>Ostatnio</th></tr></thead>
               <tbody>{a.team.map((t) => (
-                <tr key={t.name}><td>{t.name}</td><td>{t.done}</td><td>{t.snoozed}</td><td>{t.dismissed}</td><td>{pln(t.value_done)}/dzień</td><td className="muted small">{t.last_at ? new Date(t.last_at).toLocaleString("pl-PL") : "—"}</td></tr>
+                <tr key={t.name}><td>{t.name}</td><td>{t.done}</td><td>{t.snoozed}</td><td>{t.dismissed}</td><td>{pln(t.value_done)}/dzień</td><td className="muted small">{t.last_at ? dateTime(t.last_at) : "—"}</td></tr>
               ))}</tbody></table>
           )}
         </div>

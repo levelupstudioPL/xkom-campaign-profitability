@@ -166,3 +166,7 @@ export const pln = (v: number | null | undefined) =>
   v == null ? "—" : `${Math.round(v).toLocaleString("pl-PL")} zł`;
 export const num = (v: number | null | undefined, d = 1) =>
   v == null ? "—" : v.toLocaleString("pl-PL", { maximumFractionDigits: d });
+
+/** Data i godzina z serwera po polsku. SQLite oddaje czas UTC bez strefy — bez dopisania „Z” pokazywał się godzinę wcześniej. */
+export const dateTime = (v: string) =>
+  new Date(/T.*(Z|[+-]\d\d:?\d\d)$/.test(v) ? v : v + "Z").toLocaleString("pl-PL");

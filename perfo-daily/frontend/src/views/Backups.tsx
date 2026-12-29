@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError } from "../api";
+import { dateTime, api, ApiError } from "../api";
 
 // P0-2: kopie bazy — codziennie przed porannym cyklem (7 ostatnich) + ręcznie.
 export default function Backups() {
@@ -23,7 +23,7 @@ export default function Backups() {
         {data.copy_dir ? <> Dodatkowa kopia: <code>{data.copy_dir}</code>.</> : <> Dodatkową kopię na dysk sieciowy lub OneDrive ustawisz wpisem <code>BACKUP_COPY_DIR=ścieżka</code> w pliku <code>.env</code> w katalogu danych.</>}</p>
       {msg.err && <div className="error">{msg.err}</div>}
       {msg.ok && <div className="ok">{msg.ok}</div>}
-      <p className="small">{last ? <>Ostatnia: <b>{new Date(last.created_at).toLocaleString("pl-PL")}</b> · {(last.bytes / 1048576).toFixed(1)} MB · razem {data.backups.length}</> : "Jeszcze nie ma żadnej kopii."}</p>
+      <p className="small">{last ? <>Ostatnia: <b>{dateTime(last.created_at)}</b> · {(last.bytes / 1048576).toFixed(1)} MB · razem {data.backups.length}</> : "Jeszcze nie ma żadnej kopii."}</p>
       <button disabled={busy} onClick={now}>Zrób kopię teraz</button>
     </div>
   );

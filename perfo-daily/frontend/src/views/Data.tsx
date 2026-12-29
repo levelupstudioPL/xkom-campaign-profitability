@@ -6,7 +6,7 @@ import Calibration from "./Calibration";
 import PricesPanel from "./PricesPanel";
 import MailingPanel from "./MailingPanel";
 import MerchantPanel from "./MerchantPanel";
-import { api, ApiError, type Account, type User } from "../api";
+import { dateTime, api, ApiError, type Account, type User } from "../api";
 import GooglePanel from "./GooglePanel";
 
 const SOURCE_PL: Record<string, string> = {
@@ -136,7 +136,7 @@ export default function Data({ account, acc, user, canManage, onChanged }:
         {imports.length === 0 ? <p className="muted">Brak importów.</p> : (
           <table><thead><tr><th>Kiedy</th><th>Źródło</th><th>Plik</th><th>Wiersze</th><th>Zakres dat</th><th>Uwagi</th></tr></thead>
             <tbody>{imports.slice(0, 30).map((b) => (
-              <tr key={b.id}><td>{new Date(b.imported_at).toLocaleString("pl-PL")}</td><td>{b.source}</td><td>{b.filename}</td><td>{b.rows}</td><td>{b.date_min} – {b.date_max}</td><td className="muted small">{(b.warnings || []).join("; ")}</td></tr>
+              <tr key={b.id}><td>{dateTime(b.imported_at)}</td><td>{b.source}</td><td>{b.filename}</td><td>{b.rows}</td><td>{b.date_min} – {b.date_max}</td><td className="muted small">{(b.warnings || []).join("; ")}</td></tr>
             ))}</tbody></table>
         )}
       </div>

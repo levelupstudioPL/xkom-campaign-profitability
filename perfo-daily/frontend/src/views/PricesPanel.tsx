@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError } from "../api";
+import { dateTime, api, ApiError } from "../api";
 
 // P1-4: ceny konkurencji z monitoringu cen — ustawienia (admin), stan, ręczne pobranie.
 export default function PricesPanel({ account, isAdmin }: { account: string; isAdmin: boolean }) {
@@ -35,7 +35,7 @@ export default function PricesPanel({ account, isAdmin }: { account: string; isA
     setBusy(true); setMsg({});
     try {
       const r = await api.pricesSync(account);
-      setMsg({ ok: `Pobrano ceny ${r.rows.toLocaleString("pl-PL")} produktów (dane z ${r.generated_at ? new Date(r.generated_at).toLocaleString("pl-PL") : "—"})${r.stale ? " — UWAGA: dane monitoringu są przeterminowane" : ""}. Kliknij „Przelicz listę dnia”, żeby zobaczyć karty cenowe.` });
+      setMsg({ ok: `Pobrano ceny ${r.rows.toLocaleString("pl-PL")} produktów (dane z ${r.generated_at ? dateTime(r.generated_at) : "—"})${r.stale ? " — UWAGA: dane monitoringu są przeterminowane" : ""}. Kliknij „Przelicz listę dnia”, żeby zobaczyć karty cenowe.` });
       await load();
     } catch (e) { setMsg({ err: e instanceof ApiError ? e.message : "Błąd" }); }
     finally { setBusy(false); }
@@ -51,7 +51,7 @@ export default function PricesPanel({ account, isAdmin }: { account: string; isA
       <p className="small">
         {!st.configured ? "Nie skonfigurowano — wpisz login i hasło do dashboardu monitoringu cen." :
           !st.enabled_for_account ? `To konto nie jest objęte monitoringiem (konta: ${saved.price_monitor_accounts || "—"}).` :
-          <>W bazie: <b>{st.products.toLocaleString("pl-PL")}</b> produktów z porównaniem, w tym <b>{st.pricier_than_5pct.toLocaleString("pl-PL")}</b> droższych od konkurencji o &gt;5%{st.generated_at ? <> · dane z {new Date(st.generated_at).toLocaleString("pl-PL")}</> : null}.</>}
+          <>W bazie: <b>{st.products.toLocaleString("pl-PL")}</b> produktów z porównaniem, w tym <b>{st.pricier_than_5pct.toLocaleString("pl-PL")}</b> droższych od konkurencji o &gt;5%{st.generated_at ? <> · dane z {dateTime(st.generated_at)}</> : null}.</>}
       </p>
       {st.configured && st.enabled_for_account && <button disabled={busy} onClick={sync}>Pobierz ceny teraz</button>}
       {isAdmin && (

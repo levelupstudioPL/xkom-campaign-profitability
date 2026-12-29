@@ -82,6 +82,7 @@ def init_db() -> None:
         use_state_engine(eng)
         try:
             prepare(eng, state_db.tables())
+            state_db.repair_json_nulls(eng)
         except Exception as e:  # noqa: BLE001
             if settings.cloud:
                 raise       # cykl bez bazy stanu nie ma gdzie zapisać kart

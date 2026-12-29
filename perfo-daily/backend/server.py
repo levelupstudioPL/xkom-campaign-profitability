@@ -108,6 +108,23 @@ def _run_daily() -> None:
         _run_daily_cycle()
 
 
+def _cloud_makes_lists(session_factory) -> bool:
+    """Przy wspólnej bazie listy liczy chmura. Dotyczy też komputerów bez ustawień chmury (np. drugi Mac):
+    poznajemy to po cyklach z chmury w ostatnich 3 dniach. Gdy chmura stanie, komputer liczy listy sam."""
+    import datetime as dt
+
+    from app.models import DailyCycle
+    from sqlalchemy import select
+
+    from app.config import settings
+    if settings.cloud or not settings.state_database_url:
+        return False
+    with session_factory() as db:
+        since = dt.datetime.now(dt.UTC) - dt.timedelta(days=3)
+        cycles = db.scalars(select(DailyCycle).where(DailyCycle.started_at >= since)).all()
+        return any((c.details or {}).get("cloud") and c.status in ("ok", "partial") for c in cycles)
+
+
 def _run_daily_cycle() -> None:
     """Codzienne zadanie: kopia bazy → sync z API → przeliczenie list → weryfikacja → podgląd web.
 
@@ -128,7 +145,7 @@ def _run_daily_cycle() -> None:
     init_db()
     run_date = dt.date.today() - dt.timedelta(days=1)
     from app.config import settings
-    if settings.cloud_repo and settings.state_database_url and not settings.cloud:
+    if _cloud_makes_lists(SessionLocal):
         # listy liczy chmura i zapisuje do wspólnej bazy; tu tylko odświeżamy surowe dane (kalibracja, podgląd)
         with SessionLocal() as db:
             for acc in db.execute(select(Account)).scalars().all():
@@ -144,7 +161,7 @@ def _run_daily_cycle() -> None:
         db.add(cycle)
         db.commit()
         problems: list[str] = []
-        details: dict = {"accounts": {}}
+        details: dict = {"accounts": {}, "cloud": settings.cloud}
         try:
             from app.backup import backup_now
             details["backup"] = backup_now()["name"]

@@ -3,6 +3,12 @@
 Każde wydanie publikuje tę listę na stronie pobierania i w opisie wydania. Nowa wersja = nowy wpis na górze
 (format `## <wersja> — <data>`); publikacja bez wpisu dla swojej wersji się nie uda.
 
+## 0.11.3 — 2026-12-29
+- **Status** pokazuje świeżość danych z chmury (wcześniej tylko dane pobrane na ten komputer, np. GA4 sprzed 14 dni).
+- Codzienne pobieranie samo uzupełnia dziury po awarii albo wyłączonym komputerze (do 45 dni wstecz).
+- Naprawiony licznik weryfikacji po podłączeniu Neon („1313 b/d”).
+- Drugi komputer ze wspólną bazą (np. Mac) nie liczy rano własnych list, gdy robi to chmura.
+
 ## 0.11.2 — 2026-12-29
 - Podłączanie wspólnej bazy (Neon) trwa sekundy zamiast kilkunastu minut — karty są kopiowane paczkami.
 - Godziny cyklu, importów i przeliczeń są w czasie polskim (wcześniej pokazywały się o godzinę wcześniej).

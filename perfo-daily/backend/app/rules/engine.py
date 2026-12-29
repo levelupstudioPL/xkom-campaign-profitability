@@ -344,6 +344,16 @@ def build_card(acc: Account, c: Candidate, run_date: dt.date, novelty: float, re
 
 # ---------------------------------------------------------------- przebieg
 
+def import_summary(db: Session, account: str) -> dict:
+    """Ostatni import każdego źródła — zapisywany z przebiegiem, żeby aplikacja pokazywała świeżość danych z chmury."""
+    from ..models import ImportBatch
+    out: dict = {}
+    for b in db.scalars(select(ImportBatch).where(ImportBatch.account == account).order_by(ImportBatch.imported_at)):
+        at = b.imported_at if b.imported_at.tzinfo else b.imported_at.replace(tzinfo=dt.UTC)
+        out[b.source] = {"date_max": b.date_max.isoformat() if b.date_max else None, "imported_at": at.isoformat(), "rows": b.rows}
+    return out
+
+
 def run_account(db: Session, acc: Account, run_date: dt.date, catalog: list[Rule] | None = None,
                 dry_run: bool = False) -> PipelineRun:
     run = PipelineRun(run_date=run_date, account=acc.key, log=[], data_quality={})
@@ -361,6 +371,7 @@ def run_account(db: Session, acc: Account, run_date: dt.date, catalog: list[Rule
     quality["day"] = {"cost": float(ads_day["cost"].sum()) if ads_day is not None else 0.0,
                       "revenue": float(ga_day["revenue"].sum()) if ga_day is not None else 0.0,
                       "purchases": int(ga_day["purchases"].sum()) if ga_day is not None else 0}
+    quality["sources"] = import_summary(db, acc.key)
     run.data_quality = quality
     if not frames_raw.has_ads:
         run.status, run.log = "blocked", ["Brak danych Google Ads dla konta — lista nie została opublikowana."]

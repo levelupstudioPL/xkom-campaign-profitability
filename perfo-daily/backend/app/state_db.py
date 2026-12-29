@@ -77,6 +77,17 @@ def tables():
     return [t for t in Base.metadata.sorted_tables if t.name in STATE_TABLES]
 
 
+def repair_json_nulls(eng: Engine) -> None:
+    """0.11.0–0.11.2 kopiowały puste pola JSON jako „null” zamiast NULL, przez co karty bez weryfikacji
+    wyglądały na zweryfikowane („b/d”), a zaległe weryfikacje by się nie wykonały."""
+    from sqlalchemy import JSON
+    with eng.begin() as c:
+        for t in tables():
+            for col in t.columns:
+                if isinstance(col.type, JSON) and col.nullable:
+                    c.execute(text(f'UPDATE "{t.name}" SET "{col.name}" = NULL WHERE "{col.name}"::text = \'null\''))
+
+
 def friendly_error(e: Exception) -> str:
     s = str(e)
     if "password authentication failed" in s or "28P01" in s:

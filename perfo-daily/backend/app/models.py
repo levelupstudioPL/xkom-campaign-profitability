@@ -30,7 +30,7 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(120))
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(20), default="specialist")
-    accounts: Mapped[list] = mapped_column(JSON, default=list)  # [] = wszystkie konta
+    accounts: Mapped[list] = mapped_column(JSON(none_as_null=True), default=list)  # [] = wszystkie konta
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -67,7 +67,7 @@ class AuditLog(Base):
     action: Mapped[str] = mapped_column(String(64), index=True)
     object_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
     object_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    detail: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    detail: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
@@ -93,9 +93,9 @@ class Account(Base):
     target_cpa: Mapped[float] = mapped_column(Float, default=60.0)
     monthly_budget: Mapped[float] = mapped_column(Float, default=0.0)
     brand_pattern: Mapped[str] = mapped_column(String(255), default="brand")  # fragment nazwy kampanii
-    excluded_brands: Mapped[list] = mapped_column(JSON, default=list)
-    promo_days: Mapped[list] = mapped_column(JSON, default=list)              # ["2026-11-27", ...]
-    category_margins: Mapped[dict] = mapped_column(JSON, default=dict)        # {"laptopy": 0.08}
+    excluded_brands: Mapped[list] = mapped_column(JSON(none_as_null=True), default=list)
+    promo_days: Mapped[list] = mapped_column(JSON(none_as_null=True), default=list)              # ["2026-11-27", ...]
+    category_margins: Mapped[dict] = mapped_column(JSON(none_as_null=True), default=dict)        # {"laptopy": 0.08}
     default_margin: Mapped[float] = mapped_column(Float, default=0.10)
     merchant_id: Mapped[str | None] = mapped_column(String(32), nullable=True)   # P1-2: Google Merchant Center
 
@@ -109,7 +109,7 @@ class ImportBatch(Base):
     rows: Mapped[int] = mapped_column(Integer, default=0)
     date_min: Mapped[dt.date | None] = mapped_column(Date, nullable=True)
     date_max: Mapped[dt.date | None] = mapped_column(Date, nullable=True)
-    warnings: Mapped[list] = mapped_column(JSON, default=list)
+    warnings: Mapped[list] = mapped_column(JSON(none_as_null=True), default=list)
     imported_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_now)
     user_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
@@ -301,9 +301,9 @@ class Card(Base):
     fingerprint: Mapped[str] = mapped_column(String(64), index=True)  # sha1(account|rule|object)
     title: Mapped[str] = mapped_column(String(255))
     summary: Mapped[str] = mapped_column(Text)
-    evidence: Mapped[list] = mapped_column(JSON, default=list)   # [{label, value, baseline, unit, source}]
-    action: Mapped[dict] = mapped_column(JSON, default=dict)     # {steps:[], deep_link, copy_items:[]}
-    related: Mapped[list] = mapped_column(JSON, default=list)    # powiązane sygnały (zdeduplikowane)
+    evidence: Mapped[list] = mapped_column(JSON(none_as_null=True), default=list)   # [{label, value, baseline, unit, source}]
+    action: Mapped[dict] = mapped_column(JSON(none_as_null=True), default=dict)     # {steps:[], deep_link, copy_items:[]}
+    related: Mapped[list] = mapped_column(JSON(none_as_null=True), default=list)    # powiązane sygnały (zdeduplikowane)
     value_pln: Mapped[float] = mapped_column(Float, default=0.0)
     confidence: Mapped[float] = mapped_column(Float, default=1.0)
     urgency: Mapped[int] = mapped_column(Integer, default=1)
@@ -317,7 +317,7 @@ class Card(Base):
     dismiss_reason: Mapped[str | None] = mapped_column(String(16), nullable=True)
     comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     verify_due: Mapped[dt.date | None] = mapped_column(Date, nullable=True)
-    verify_result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    verify_result: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_now)
     __table_args__ = (Index("ix_cards_run_account", "run_date", "account"),)
 
@@ -329,7 +329,7 @@ class RuleOverride(Base):
     rule_id: Mapped[str] = mapped_column(String(32), index=True)
     account: Mapped[str] = mapped_column(String(32), default="*")  # * = wszystkie
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
-    params: Mapped[dict] = mapped_column(JSON, default=dict)
+    params: Mapped[dict] = mapped_column(JSON(none_as_null=True), default=dict)
     updated_by: Mapped[str | None] = mapped_column(String(32), nullable=True)
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_now)
     __table_args__ = (UniqueConstraint("rule_id", "account", name="uq_rule_override"),)
@@ -355,8 +355,8 @@ class PipelineRun(Base):
     status: Mapped[str] = mapped_column(String(16), default="running")   # running/ok/blocked/error
     candidates: Mapped[int] = mapped_column(Integer, default=0)
     cards_created: Mapped[int] = mapped_column(Integer, default=0)
-    data_quality: Mapped[dict] = mapped_column(JSON, default=dict)
-    log: Mapped[list] = mapped_column(JSON, default=list)
+    data_quality: Mapped[dict] = mapped_column(JSON(none_as_null=True), default=dict)
+    log: Mapped[list] = mapped_column(JSON(none_as_null=True), default=list)
 
 
 class DailyCycle(Base):
@@ -366,8 +366,8 @@ class DailyCycle(Base):
     started_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
     finished_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="running")   # running/ok/partial/error
-    problems: Mapped[list] = mapped_column(JSON, default=list)            # ["[xkom] ads_products: …"]
-    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    problems: Mapped[list] = mapped_column(JSON(none_as_null=True), default=list)            # ["[xkom] ads_products: …"]
+    details: Mapped[dict] = mapped_column(JSON(none_as_null=True), default=dict)
 
 
 class CompetitorPrice(Base):
@@ -398,8 +398,8 @@ class DailyBrief(Base):
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_now)
     source: Mapped[str] = mapped_column(String(16), default="template")   # claude / template
     text: Mapped[str] = mapped_column(Text, default="")
-    data: Mapped[dict] = mapped_column(JSON, default=dict)
-    sent_to: Mapped[list] = mapped_column(JSON, default=list)
+    data: Mapped[dict] = mapped_column(JSON(none_as_null=True), default=dict)
+    sent_to: Mapped[list] = mapped_column(JSON(none_as_null=True), default=list)
     sent_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     send_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
@@ -410,7 +410,7 @@ class MailRecipient(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     email: Mapped[str] = mapped_column(String(255), unique=True)
     name: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    accounts: Mapped[list] = mapped_column(JSON, default=list)   # puste = wszystkie konta
+    accounts: Mapped[list] = mapped_column(JSON(none_as_null=True), default=list)   # puste = wszystkie konta
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_now)
 

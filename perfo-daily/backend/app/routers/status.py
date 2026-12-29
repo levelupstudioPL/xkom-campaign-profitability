@@ -19,7 +19,16 @@ CRITICAL_SOURCES = ("ads_campaign", "ga4_campaign")
 
 
 def _freshness(db: Session, account: str, model) -> dict:
-    d = db.scalar(select(func.max(model.date)).where(model.account == account))
+    return _level(db.scalar(select(func.max(model.date)).where(model.account == account)))
+
+
+def _fresher(own: dict, imp: dict | None) -> dict:
+    if imp and imp.get("filename") == "chmura" and (own["date_max"] is None or imp["date_max"] > own["date_max"]):
+        return _level(imp["date_max"])
+    return own
+
+
+def _level(d: dt.date | None) -> dict:
     age = (dt.date.today() - d).days if d else None
     return {"date_max": d, "age_days": age, "level": "none" if d is None else "ok" if age <= 2 else "warn" if age <= 4 else "bad"}
 
@@ -45,6 +54,13 @@ def status(days: int = 7, user: User = Depends(current_user), db: Session = Depe
         # --- ostatnie przeliczenie
         run = db.execute(select(PipelineRun).where(PipelineRun.account == acc.key)
                          .order_by(PipelineRun.started_at.desc()).limit(1)).scalar_one_or_none()
+        # przy wspólnej bazie listy liczy chmura na swoich danych — pokaż nowszą z dwóch stron
+        for src, c in ((run.data_quality or {}).get("sources") or {}).items() if run else ():
+            mine = imports.get(src)
+            if src in imports and c.get("date_max") and (not mine or not mine["date_max"] or c["date_max"] > mine["date_max"].isoformat()):
+                imports[src] = {"date_max": dt.date.fromisoformat(c["date_max"]), "imported_at": c["imported_at"], "rows": c["rows"], "filename": "chmura"}
+        fresh_ads = _fresher(fresh_ads, imports.get("ads_campaign"))
+        fresh_ga4 = _fresher(fresh_ga4, imports.get("ga4_campaign"))
         run_date = db.scalar(select(func.max(Card.run_date)).where(Card.account == acc.key))
         # --- lista dnia
         today_cards = db.execute(select(Card).where(Card.account == acc.key, Card.run_date == run_date)).scalars().all() if run_date else []

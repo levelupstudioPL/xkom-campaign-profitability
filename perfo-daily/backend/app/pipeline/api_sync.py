@@ -4,10 +4,11 @@ from __future__ import annotations
 import datetime as dt
 import logging
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..models import Account
+from ..models import Account, ImportBatch
 from .csv_import import replace_rows
 
 log = logging.getLogger("perfo.sync")
@@ -76,6 +77,14 @@ def check_connections(acc: Account) -> list[str]:
     return out
 
 
+def _fill_gap(db: Session, account: str, source: str, d_from: dt.date, d_to: dt.date) -> dt.date:
+    """Codzienne pobieranie bierze kilka dni; po awarii albo wyłączonym komputerze cofamy się do ostatniego dnia w bazie."""
+    last = db.scalar(select(func.max(ImportBatch.date_max)).where(ImportBatch.account == account, ImportBatch.source == source))
+    if last is None or last >= d_from:
+        return d_from
+    return max(last, d_to - dt.timedelta(days=44))
+
+
 def sync_account(db: Session, acc: Account, days: int | None = None, sources: tuple[str, ...] | None = None,
                  user_id: str | None = None, end: dt.date | None = None) -> list[dict]:
     """Pobiera ostatnie `days` dni (domyślnie SYNC_LOOKBACK_DAYS) do D-1 i zastępuje je w bazie."""
@@ -99,7 +108,7 @@ def sync_account(db: Session, acc: Account, days: int | None = None, sources: tu
                 if src not in wanted:
                     continue
                 try:
-                    df = fn(cli, acc.customer_id, _from_for(src, d_from, d_to), d_to)
+                    df = fn(cli, acc.customer_id, _from_for(src, d_from if days else _fill_gap(db, acc.key, src, d_from, d_to), d_to), d_to)
                     log.info("sync %s %s: %s wierszy z API", acc.key, src, len(df))
                     r = replace_rows(db, df, src, acc.key, label, user_id=user_id)
                     results.append({"source": src, "rows": r.rows, "date_min": r.date_min, "date_max": r.date_max, "warnings": r.warnings})
@@ -119,7 +128,7 @@ def sync_account(db: Session, acc: Account, days: int | None = None, sources: tu
                 if src not in wanted:
                     continue
                 try:
-                    df = fn(cli, acc.ga4_property, _from_for(src, d_from, d_to), d_to)
+                    df = fn(cli, acc.ga4_property, _from_for(src, d_from if days else _fill_gap(db, acc.key, src, d_from, d_to), d_to), d_to)
                     r = replace_rows(db, df, src, acc.key, label, user_id=user_id)
                     results.append({"source": src, "rows": r.rows, "date_min": r.date_min, "date_max": r.date_max, "warnings": r.warnings})
                 except Exception as e:

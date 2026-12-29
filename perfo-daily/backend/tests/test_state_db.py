@@ -37,6 +37,7 @@ def test_connect_copies_state_once_and_splits_tables(client):
         assert not res["used_existing"] and res["copied"]["users"] == users
         with D.SessionLocal() as s:
             assert s.get_bind(User).dialect.name == "postgresql"
+            assert not s.scalar(text("select count(*) from cards where verify_result::text = 'null'"), bind_arguments={"mapper": User})
             assert s.get_bind(AdsCampaignDaily).dialect.name == "sqlite"
             s.add(AuditLog(action="x" * 100))        # licznik id po kopii + przycięcie do długości kolumny
             s.commit()
@@ -46,3 +47,56 @@ def test_connect_copies_state_once_and_splits_tables(client):
             assert not c.execute(text("select 1 from information_schema.tables where table_name='ads_product_daily'")).first()
     finally:
         D.use_state_engine(prev)
+
+
+def test_gap_is_filled_and_status_prefers_newer_cloud_data(client):
+    import datetime as dt
+
+    from app.db import SessionLocal
+    from app.models import ImportBatch, PipelineRun
+    from app.pipeline.api_sync import _fill_gap
+    from tests.conftest import login
+    login(client)
+    today = dt.date.today()
+    with SessionLocal() as s:
+        s.query(ImportBatch).filter_by(account="neonet", source="ga4_campaign").delete()
+        s.add(ImportBatch(account="neonet", source="ga4_campaign", filename="t", rows=1, date_min=today - dt.timedelta(days=20),
+                          date_max=today - dt.timedelta(days=14), warnings=[]))
+        run = PipelineRun(run_date=today - dt.timedelta(days=1), account="neonet", status="ok", log=[], data_quality={"sources": {
+            "ga4_campaign": {"date_max": (today - dt.timedelta(days=1)).isoformat(), "imported_at": dt.datetime.now(dt.UTC).isoformat(), "rows": 7}}})
+        s.add(run)
+        s.commit()
+        d_to, d_from = today - dt.timedelta(days=1), today - dt.timedelta(days=3)
+        assert _fill_gap(s, "neonet", "ga4_campaign", d_from, d_to) == today - dt.timedelta(days=14)
+        assert _fill_gap(s, "neonet", "nie_ma", d_from, d_to) == d_from
+        try:
+            acc = next(a for a in client.get("/api/status").json()["accounts"] if a["account"] == "neonet")
+            assert acc["data"]["imports"]["ga4_campaign"]["rows"] == 7
+            assert acc["data"]["ga4"]["level"] == "ok"
+        finally:
+            s.delete(run)
+            s.query(ImportBatch).filter_by(account="neonet", source="ga4_campaign", filename="t").delete()
+            s.commit()
+
+
+def test_second_computer_leaves_lists_to_cloud(client, monkeypatch):
+    import server
+    from app.config import settings
+    from app.db import SessionLocal
+    from app.models import DailyCycle
+    monkeypatch.setattr(settings, "cloud", False)
+    monkeypatch.setattr(settings, "state_database_url", "")
+    assert not server._cloud_makes_lists(SessionLocal)
+    monkeypatch.setattr(settings, "state_database_url", "postgresql://x")
+    with SessionLocal() as s:
+        c = DailyCycle(status="ok", problems=[], details={"cloud": True})
+        s.add(c)
+        s.commit()
+        try:
+            assert server._cloud_makes_lists(SessionLocal)
+            c.status = "error"
+            s.commit()
+            assert not server._cloud_makes_lists(SessionLocal)
+        finally:
+            s.delete(c)
+            s.commit()

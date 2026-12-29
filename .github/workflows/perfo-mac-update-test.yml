@@ -1,0 +1,46 @@
+name: Perfo Daily — test aktualizacji na Macu
+# Prawdziwy Mac: instaluje i uruchamia starą wersję, potem aktualizuje skryptem i sprawdza, która odpowiada.
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: "Stara wersja"
+        default: "0.4.9"
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stara wersja działa w tle
+        run: |
+          v="${{ inputs.from }}"
+          curl -fsSL -o old.dmg "https://github.com/levelupstudioPL/performance-app-public/releases/download/perfo-v$v/PerfoDaily-$v-mac-arm64.dmg"
+          mkdir old && hdiutil attach -quiet -nobrowse -mountpoint "$PWD/old" old.dmg
+          ditto "old/Perfo Daily Server.app" "/Applications/Perfo Daily Server.app"
+          ditto "old/Perfo Daily.app" "/Applications/Perfo Daily.app"
+          hdiutil detach -quiet old
+          open "/Applications/Perfo Daily Server.app"
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8000/api/setup/status && break; sleep 2; done; echo
+          open "/Applications/Perfo Daily.app"; sleep 5
+          curl -fsS http://127.0.0.1:8000/api/setup/status | grep "\"version\":\"$v\""
+      - name: Sama podmiana plików (tak jak przeciągnięcie)
+        run: |
+          v=$(node -p "require('./perfo-daily/desktop/package.json').version")
+          url="https://github.com/levelupstudioPL/performance-app-public/releases/download/perfo-v$v/PerfoDaily-$v-mac-arm64.dmg"
+          curl -fsSL -o new.dmg "$url" || { echo "::notice::$v jeszcze nie wydana — pomijam"; exit 0; }
+          mkdir new && hdiutil attach -quiet -nobrowse -mountpoint "$PWD/new" new.dmg
+          rm -rf "/Applications/Perfo Daily Server.app"; ditto "new/Perfo Daily Server.app" "/Applications/Perfo Daily Server.app"
+          hdiutil detach -quiet new
+          open -n "/Applications/Perfo Daily Server.app"; sleep 40
+          curl -fsS http://127.0.0.1:8000/api/setup/status; echo
+          curl -fsS http://127.0.0.1:8000/api/setup/status | grep -q "\"version\":\"$v\"" && echo "::notice::przeciągnięcie wystarcza" || echo "::warning::po przeciągnięciu nadal działa stara wersja"
+      - name: Skrypt aktualizacji
+        run: cat perfo-daily/deploy/update-mac.sh | bash
+      - name: Co działa
+        if: always()
+        run: |
+          curl -fsS http://127.0.0.1:8000/api/setup/status; echo
+          pgrep -fl "Perfo Daily" | cut -c1-160
+          plutil -p ~/Library/LaunchAgents/pl.levelupstudio.perfodaily.server.plist || true
+          tail -n 30 "$HOME/Library/Application Support/PerfoDaily/server.log" || true

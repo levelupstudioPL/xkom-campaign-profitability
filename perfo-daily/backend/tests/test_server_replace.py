@@ -1,4 +1,8 @@
 """macOS: nowa wersja serwera zamyka starszą, ale nigdy cudzego programu ani nowszej wersji."""
+import sys
+
+import pytest
+
 import server
 
 
@@ -52,6 +56,7 @@ def _dead(p):
         return False
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="podmiana działającego serwera dotyczy macOS (ps, sygnały)")
 def test_replaces_only_older_perfo(monkeypatch, tmp_path):
     assert _run(monkeypatch, tmp_path, "0.4.9", "PerfoDailyServer") == (True, True)
     monkeypatch.undo()

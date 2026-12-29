@@ -22,6 +22,7 @@ def main() -> None:
     p.add_argument("--run-daily", action="store_true", help="synchronizacja API + przeliczenie + weryfikacja i wyjście (Harmonogram zadań)")
     p.add_argument("--reset-admin", action="store_true", help="otwiera w przeglądarce stronę ustawienia nowego hasła administratora")
     p.add_argument("--check-secrets", action="store_true", help="test magazynu sekretów: zapis/odczyt/usunięcie (CI)")
+    p.add_argument("--state-db-off", action="store_true", help="odłącz wspólną bazę (Neon) i wróć do bazy na tym komputerze")
     p.add_argument("--self-update", action="store_true", help="sprawdza nowe wydanie i (Windows) instaluje je cicho, potem wychodzi")
     p.add_argument("--uninstall-launchagents", action="store_true", help="macOS: usuwa autostart i codzienne zadanie")
     args = p.parse_args()
@@ -38,8 +39,14 @@ def main() -> None:
     from app.certs import install_bundle
     install_bundle(settings.data_dir)
 
+    if args.state_db_off:
+        from app import state_db
+        state_db.remember("")
+        print("Odłączono wspólną bazę. Uruchom ponownie serwer Perfo Daily.")
+        return
     if args.check_secrets:
-        from app import secret_store
+        from app import secret_store, state_db
+        state_db.make_engine("postgresql://u:p@localhost/x").dispose()   # sterownik Postgresa jest w paczce (błąd = wyjątek)
         ok = secret_store.enabled()
         rt = ok and secret_store.put("PERFO_SELFTEST", "ok-123") and secret_store.get("PERFO_SELFTEST") == "ok-123"
         if ok:
@@ -118,6 +125,18 @@ def _run_daily_cycle() -> None:
     log = logging.getLogger("perfo.daily")
     init_db()
     run_date = dt.date.today() - dt.timedelta(days=1)
+    from app.config import settings
+    if settings.cloud_repo and settings.state_database_url and not settings.cloud:
+        # listy liczy chmura i zapisuje do wspólnej bazy; tu tylko odświeżamy surowe dane (kalibracja, podgląd)
+        with SessionLocal() as db:
+            for acc in db.execute(select(Account)).scalars().all():
+                try:
+                    for r in sync_account(db, acc):
+                        log.info("[%s] sync %s", acc.key, r)
+                except Exception:  # noqa: BLE001
+                    db.rollback()
+                    log.exception("[%s] sync nieudany", acc.key)
+        return
     with SessionLocal() as db:
         cycle = DailyCycle(problems=[], details={})
         db.add(cycle)
@@ -200,6 +219,8 @@ def _after_cycle(db, cycle, log) -> None:
     except Exception:
         log.exception("skrót dnia")
         return
+    if settings.cloud_repo and not settings.cloud:
+        return      # raport wysyła chmura — bez tego odbiorcy dostawaliby go dwa razy
     if settings.brief_auto_send and brief.smtp_configured() and brief.recipients(db):
         try:
             res = brief.send(db, b)

@@ -355,6 +355,12 @@ def run_account(db: Session, acc: Account, run_date: dt.date, catalog: list[Rule
     quality = {"ads_rows": int(len(frames_raw.ads_campaign)), "ga4_rows": int(len(frames_raw.ga4_campaign)),
                "has_ads_for_run_date": bool((frames_raw.ads_campaign["date"] == run_date).any()) if frames_raw.has_ads else False,
                "has_ga4_for_run_date": bool((frames_raw.ga4_campaign["date"] == run_date).any()) if frames_raw.has_ga4 else False}
+    # sumy dnia razem z przebiegiem: przy wspólnej bazie stanu aplikacja nie musi mieć u siebie surowych danych
+    ads_day = frames_raw.ads_campaign[frames_raw.ads_campaign["date"] == run_date] if frames_raw.has_ads else None
+    ga_day = frames_raw.ga4_campaign[frames_raw.ga4_campaign["date"] == run_date] if frames_raw.has_ga4 else None
+    quality["day"] = {"cost": float(ads_day["cost"].sum()) if ads_day is not None else 0.0,
+                      "revenue": float(ga_day["revenue"].sum()) if ga_day is not None else 0.0,
+                      "purchases": int(ga_day["purchases"].sum()) if ga_day is not None else 0}
     run.data_quality = quality
     if not frames_raw.has_ads:
         run.status, run.log = "blocked", ["Brak danych Google Ads dla konta — lista nie została opublikowana."]
@@ -551,6 +557,8 @@ def verify_due(db: Session, today: dt.date) -> int:
             continue
         id_col, _ = OBJECT_ID[rule.level]
         df_after = frame(acc, rule.level, today)
+        if df_after.empty and card.verify_due and (today - card.verify_due).days < 14:
+            continue    # ten komputer nie ma surowych danych — oceni to przebieg, który je ma
         after_map = _metric_map(df_after, id_col, metric)
         after = None if card.object_id.startswith("group:") else after_map.get(card.object_id)
         done_on = (card.status_at.date() if card.status_at else card.run_date)

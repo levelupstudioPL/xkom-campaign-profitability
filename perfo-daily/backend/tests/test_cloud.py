@@ -77,8 +77,10 @@ def test_setup_refuses_public_repo(client, monkeypatch):
     assert not gh.secrets and not gh.files
 
 
-def test_state_roundtrip_only_into_empty_db(client):
+def test_state_roundtrip_only_into_empty_db(client, monkeypatch):
+    from app.config import settings
     from app.db import SessionLocal
+    monkeypatch.setattr(settings, "state_database_url", "")
     with SessionLocal() as db:
         data = cloud.export_state(db)
         assert cloud.import_state(db, data) == {"skipped": "baza ma już użytkowników"}
@@ -92,6 +94,7 @@ def test_cloud_reimports_settings_on_every_run(client, monkeypatch):
     from app.db import SessionLocal
     from app.models import MailRecipient, User
     monkeypatch.setattr(settings, "cloud", True)
+    monkeypatch.setattr(settings, "state_database_url", "")
     with SessionLocal() as db:
         before = cloud.export_state(db)
         users = db.query(User).count()

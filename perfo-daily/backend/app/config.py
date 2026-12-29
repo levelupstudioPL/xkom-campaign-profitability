@@ -127,6 +127,7 @@ class Settings(BaseSettings):
     # nocna aktualizacja serwera (Windows, zadanie PerfoDaily-Update o 6:30)
     auto_update: bool = True
     # wersja bez serwera: poranny cykl w GitHub Actions (prywatne repo), dane w wydaniu „data" tego repo
+    state_database_url: str = ""   # etap 2: wspólna baza stanu w Postgresie (Neon); puste = wszystko w SQLite
     cloud: bool = False            # CLOUD=true w przebiegu Actions: bez kopii lokalnych i otwierania przeglądarki
     cloud_repo: str = ""           # np. levelupstudioPL/perfo-daily-cloud (musi być prywatne)
     cloud_token: str = ""          # PAT tylko do tego repo: Actions, Contents, Secrets, Workflows (odczyt/zapis)

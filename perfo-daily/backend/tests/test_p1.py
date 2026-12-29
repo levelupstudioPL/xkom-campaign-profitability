@@ -179,7 +179,7 @@ def test_migration_adds_missing_column(tmp_path):
     old = dbmod.engine
     dbmod.engine = eng
     try:
-        dbmod._add_missing_columns()
+        dbmod._add_missing_columns(eng)
         cols = {x["name"] for x in sa.inspect(eng).get_columns("accounts")}
         assert {"merchant_id", "target_roas", "default_margin"} <= cols
     finally:

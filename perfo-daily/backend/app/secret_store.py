@@ -28,6 +28,7 @@ SECRET_FIELDS = {
     "smtp_password": "SMTP_PASSWORD",
     "predykcja_token": "PREDYKCJA_TOKEN",
     "cloud_token": "CLOUD_TOKEN",
+    "state_database_url": "STATE_DATABASE_URL",
 }
 TOKEN_KEY = "GOOGLE_TOKEN_JSON"
 

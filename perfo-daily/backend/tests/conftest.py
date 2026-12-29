@@ -8,6 +8,8 @@ os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/test.db"
 os.environ["PERFO_DATA_DIR"] = _tmp
 os.environ["SECRET_KEY"] = "test-secret-key-for-pytest-only"
 os.environ["ENV"] = "dev"
+if os.environ.get("TEST_STATE_DATABASE_URL"):      # ten sam zestaw testów na wspólnej bazie Postgres
+    os.environ["STATE_DATABASE_URL"] = os.environ["TEST_STATE_DATABASE_URL"]
 
 from app.models import User  # noqa: E402
 from app.security import hash_password  # noqa: E402

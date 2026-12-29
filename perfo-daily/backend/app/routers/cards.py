@@ -109,6 +109,12 @@ def _summary(db: Session, account: str, run_date: dt.date, cards: list[Card]) ->
                                                                       Ga4CampaignDaily.date == run_date)) or 0.0
     purchases = db.scalar(select(func.sum(Ga4CampaignDaily.purchases)).where(Ga4CampaignDaily.account == account,
                                                                               Ga4CampaignDaily.date == run_date)) or 0
+    if not cost and not rev:    # surowe dane są w chmurze, nie na tym komputerze — sumy zapisane z przebiegiem
+        run = db.scalars(select(PipelineRun).where(PipelineRun.account == account, PipelineRun.run_date == run_date,
+                                                   PipelineRun.status == "ok").order_by(PipelineRun.started_at.desc()).limit(1)).first()
+        day = (run.data_quality or {}).get("day") if run else None
+        if day:
+            cost, rev, purchases = day.get("cost") or 0.0, day.get("revenue") or 0.0, day.get("purchases") or 0
     acc = db.get(Account, account)
     by_sev = {s: 0 for s in ("critical", "high", "medium", "low")}
     for c in cards:

@@ -59,6 +59,7 @@ let csrf: string | null = null;
 export function setCsrf(t?: string | null) { csrf = t ?? null; }
 
 export type CloudRun = { id: number; status: string; conclusion: string | null; event: string; started_at: string | null; updated_at: string; url: string };
+export type StateDb = { configured: boolean; host?: string; ok?: boolean; error?: string; size_mb?: number };
 export type CloudReport = { run_id: string | null; version: string; status: string; problems: string[]; finished_at: string | null;
   cards: Record<string, number | null>; mail: { sent: number; errors: number } | null };
 export type CloudStatus = { configured: boolean; repo?: string; runs?: CloudRun[]; report?: CloudReport | null; actions_url?: string; error?: string };
@@ -138,6 +139,8 @@ export const api = {
   calibrationHints: (key: string) => call<CalibrationHints>("GET", `/api/rules/account/${encodeURIComponent(key)}/hints`),
   health: () => call<Health>("GET", "/api/admin/health"),
   backups: () => call<{ backups: { name: string; bytes: number; created_at: string }[]; dir: string; copy_dir: string | null }>("GET", "/api/admin/backups"),
+  stateDb: () => call<StateDb>("GET", "/api/admin/state-db"),
+  stateDbConnect: (url: string) => call<{ copied: Record<string, number>; used_existing: boolean; cloud: string | null }>("POST", "/api/admin/state-db", { url }),
   cloudStatus: () => call<CloudStatus>("GET", "/api/admin/cloud/status"),
   cloudSetup: (body: { repo: string; token?: string; first_days?: string | null }) =>
     call<{ repo: string; started: boolean; actions_url: string }>("POST", "/api/admin/cloud/setup", body),

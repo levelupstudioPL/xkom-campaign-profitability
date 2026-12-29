@@ -3,6 +3,11 @@
 Każde wydanie publikuje tę listę na stronie pobierania i w opisie wydania. Nowa wersja = nowy wpis na górze
 (format `## <wersja> — <data>`); publikacja bez wpisu dla swojej wersji się nie uda.
 
+## 0.11.0 — 2026-12-29
+- **Chmura, etap 2 — wspólna baza (Neon):** Dane → „Wspólna baza (Neon)” → wklej adres bazy. Aplikacja kopiuje do niej użytkowników, karty, „Zrobione” i kalibrację, a adres przekazuje do chmury. Od następnego cyklu listy policzone w chmurze widać w aplikacji, a obsłużone karty widzi cykl. Surowe dane Ads i GA4 zostają poza bazą.
+- Gdy działa chmura, komputer z serwerem nie wysyła już drugiego raportu mailowego, a przy wspólnej bazie nie liczy list drugi raz.
+- Brak połączenia ze wspólną bazą jest opisany wprost. Awaryjny powrót do bazy na komputerze: `perfo-server --state-db-off`.
+
 ## 0.10.2 — 2026-12-29
 - **REC-FEED-03 przestała zasypywać listę.** Reguła wymaga teraz realnej sprzedaży (min. 5 konwersji) i porównuje produkt ze średnią kampanii; produkty z jednej kampanii są na jednej karcie. Wcześniej trafiały do niej też produkty bez konwersji.
 - Ponowne przeliczenie tego samego dnia zastępuje listę zamiast dublować karty; karty już obsłużone zostają.

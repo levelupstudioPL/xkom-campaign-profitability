@@ -21,8 +21,9 @@ google_hidden = (collect_submodules("google.ads.googleads") + collect_submodules
                  + collect_submodules("anthropic") + ["httpx", "jiter", "distro", "sniffio", "anyio"]
                  + collect_submodules("keyring") + collect_submodules("jaraco")
                  + collect_submodules("nacl") + ["_cffi_backend"]
+                 + collect_submodules("pg8000") + collect_submodules("scramp") + ["sqlalchemy.dialects.postgresql.pg8000"]
                  + (collect_submodules("win32ctypes") if _sys.platform == "win32" else []))
-google_datas = copy_metadata("keyring") + collect_data_files("google.ads.googleads") + collect_data_files("google.analytics.data_v1beta") + collect_data_files("grpc")
+google_datas = copy_metadata("keyring") + copy_metadata("pg8000") + copy_metadata("scramp") + collect_data_files("google.ads.googleads") + collect_data_files("google.analytics.data_v1beta") + collect_data_files("grpc")
 
 a = Analysis(
     [str(BACKEND / "server.py")],

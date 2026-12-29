@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import DataError, DBAPIError, IntegrityError, InterfaceError, ProgrammingError
 
 from .config import settings
 from .db import SessionLocal, init_db
@@ -21,10 +22,15 @@ log = logging.getLogger("perfo")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    with SessionLocal() as db:
-        purge_expired_sessions(db)
-        from .pipeline.accounts import sync_accounts_from_yaml
-        sync_accounts_from_yaml(db)
+    try:
+        with SessionLocal() as db:
+            purge_expired_sessions(db)
+            from .pipeline.accounts import sync_accounts_from_yaml
+            sync_accounts_from_yaml(db)
+    except DBAPIError:
+        if not settings.state_database_url:
+            raise
+        log.exception("baza stanu niedostępna — serwer działa, ale logowanie i karty wrócą dopiero z połączeniem")
     log.info("%s start (env=%s)", settings.app_name, settings.env)
     yield
 
@@ -52,6 +58,17 @@ app.include_router(google.router)
 app.include_router(update.router)
 app.include_router(admin.router)
 app.include_router(brief.router)
+
+
+@app.exception_handler(DBAPIError)
+@app.exception_handler(InterfaceError)
+async def _db_error(request: Request, exc: Exception):
+    """Zerwane połączenie ze wspólną bazą to nie „Błąd serwera” — powiedz, co się stało."""
+    if not settings.state_database_url or isinstance(exc, IntegrityError | DataError | ProgrammingError):
+        return await _unhandled(request, exc)
+    from .state_db import friendly_error
+    log.error("baza: %s %s: %s", request.method, request.url.path, friendly_error(exc))
+    return JSONResponse({"detail": f"Brak połączenia ze wspólną bazą. {friendly_error(exc)}"}, status_code=503)
 
 
 @app.exception_handler(Exception)

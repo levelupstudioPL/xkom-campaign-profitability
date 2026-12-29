@@ -185,6 +185,8 @@ def import_state(db: Session, data: dict) -> dict:
     from . import models  # noqa: F401 — rejestracja tabel
     from .db import Base
     from .models import User
+    if settings.state_database_url:
+        return {"skipped": "stan jest we wspólnej bazie"}
     if db.scalar(select(User.id).limit(1)) and not settings.cloud:
         return {"skipped": "baza ma już użytkowników"}
     counts = {}

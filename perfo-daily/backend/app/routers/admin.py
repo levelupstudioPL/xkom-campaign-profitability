@@ -262,3 +262,47 @@ def cloud_setup(body: CloudSetupIn, request: Request, user: User = Depends(requi
     audit(db, request, user.id, "cloud_setup", "repo", res["repo"], {"started": res["started"]})
     db.commit()
     return res
+
+
+# ---------------------------------------------------------------- wspólna baza stanu (Neon)
+
+class StateDbIn(BaseModel):
+    url: str
+
+
+@router.get("/state-db")
+def state_db_status(_: User = Depends(require_role("admin"))):
+    from .. import state_db
+    return state_db.status()
+
+
+@router.post("/state-db")
+def state_db_connect(body: StateDbIn, request: Request, user: User = Depends(require_role("admin"))):
+    """Podłącza Neon: kopiuje stan do pustej bazy, przełącza aplikację i przekazuje adres do chmury."""
+    from .. import cloud, state_db
+    from ..db import SessionLocal
+    from ..heavy_lock import BUSY_MSG, heavy_lock
+    if settings.state_database_url and body.url.strip() == settings.state_database_url:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Ta baza jest już podłączona")
+    if not heavy_lock.acquire(blocking=False):
+        raise HTTPException(status.HTTP_409_CONFLICT, BUSY_MSG)
+    try:
+        res = state_db.connect(body.url)
+        state_db.remember(body.url.strip())
+    except ValueError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
+    except Exception as e:  # noqa: BLE001 — treść błędu bez adresu i hasła
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, state_db.friendly_error(e)) from e
+    finally:
+        heavy_lock.release()
+    res["cloud"] = None
+    with SessionLocal() as db:
+        if settings.cloud_repo and settings.cloud_token:
+            try:
+                cloud.setup(db, settings.cloud_repo, settings.cloud_token, first_days=None)
+                res["cloud"] = "ok"
+            except Exception as e:  # noqa: BLE001
+                res["cloud"] = str(e)[:300]
+        audit(db, request, user.id, "state_db_connected", detail={"used_existing": res["used_existing"]})
+        db.commit()
+    return res

@@ -8,14 +8,21 @@ on:
         default: "0.4.9"
 jobs:
   test:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: macos-26, arch: arm64}
+          - {runner: macos-15, arch: arm64}
+          - {runner: macos-15-intel, arch: x64}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Stara wersja działa w tle
         run: |
           v="${{ inputs.from }}"
-          curl -fsSL -o old.dmg "https://github.com/levelupstudioPL/performance-app-public/releases/download/perfo-v$v/PerfoDaily-$v-mac-arm64.dmg"
+          curl -fsSL -o old.dmg "https://github.com/levelupstudioPL/performance-app-public/releases/download/perfo-v$v/PerfoDaily-$v-mac-${{ matrix.arch }}.dmg"
           mkdir old && hdiutil attach -quiet -nobrowse -mountpoint "$PWD/old" old.dmg
           ditto "old/Perfo Daily Server.app" "/Applications/Perfo Daily Server.app"
           ditto "old/Perfo Daily.app" "/Applications/Perfo Daily.app"
@@ -27,7 +34,7 @@ jobs:
       - name: Sama podmiana plików (tak jak przeciągnięcie)
         run: |
           v=$(node -p "require('./perfo-daily/desktop/package.json').version")
-          url="https://github.com/levelupstudioPL/performance-app-public/releases/download/perfo-v$v/PerfoDaily-$v-mac-arm64.dmg"
+          url="https://github.com/levelupstudioPL/performance-app-public/releases/download/perfo-v$v/PerfoDaily-$v-mac-${{ matrix.arch }}.dmg"
           curl -fsSL -o new.dmg "$url" || { echo "::notice::$v jeszcze nie wydana — pomijam"; exit 0; }
           mkdir new && hdiutil attach -quiet -nobrowse -mountpoint "$PWD/new" new.dmg
           rm -rf "/Applications/Perfo Daily Server.app"; ditto "new/Perfo Daily Server.app" "/Applications/Perfo Daily Server.app"

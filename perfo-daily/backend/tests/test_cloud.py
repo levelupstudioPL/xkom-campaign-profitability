@@ -82,3 +82,32 @@ def test_state_roundtrip_only_into_empty_db(client):
     with SessionLocal() as db:
         data = cloud.export_state(db)
         assert cloud.import_state(db, data) == {"skipped": "baza ma już użytkowników"}
+
+
+def test_cloud_reimports_settings_on_every_run(client, monkeypatch):
+    """Odbiorca dodany po pierwszym przeniesieniu do chmury musi tam dotrzeć, a usunięty zniknąć."""
+    from sqlalchemy import select
+
+    from app.config import settings
+    from app.db import SessionLocal
+    from app.models import MailRecipient, User
+    monkeypatch.setattr(settings, "cloud", True)
+    with SessionLocal() as db:
+        before = cloud.export_state(db)
+        users = db.query(User).count()
+        db.add(MailRecipient(email="nowy@firma.pl", name=None, accounts=["xkom"], active=True))
+        db.commit()
+        after = cloud.export_state(db)
+        cloud.import_state(db, before)
+        assert db.scalar(select(MailRecipient).where(MailRecipient.email == "nowy@firma.pl")) is None
+        cloud.import_state(db, after)
+        assert db.scalar(select(MailRecipient).where(MailRecipient.email == "nowy@firma.pl")).accounts == ["xkom"]
+        assert db.query(User).count() == users
+        cloud.import_state(db, before)
+
+
+def test_workflow_publishes_cycle_report():
+    import yaml
+    steps = yaml.safe_load(cloud.WORKFLOW)["jobs"]["cycle"]["steps"]
+    assert any("cycle-report" in s.get("run", "") for s in steps)
+    assert "status.json" in steps[-1]["run"]

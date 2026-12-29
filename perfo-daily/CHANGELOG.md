@@ -3,6 +3,14 @@
 Każde wydanie publikuje tę listę na stronie pobierania i w opisie wydania. Nowa wersja = nowy wpis na górze
 (format `## <wersja> — <data>`); publikacja bez wpisu dla swojej wersji się nie uda.
 
+## 0.10.2 — 2026-12-29
+- **REC-FEED-03 przestała zasypywać listę.** Reguła wymaga teraz realnej sprzedaży (min. 5 konwersji) i porównuje produkt ze średnią kampanii; produkty z jednej kampanii są na jednej karcie. Wcześniej trafiały do niej też produkty bez konwersji.
+- Ponowne przeliczenie tego samego dnia zastępuje listę zamiast dublować karty; karty już obsłużone zostają.
+- Karty zbiorcze dwóch różnych reguł w tej samej kampanii nie przesłaniają się nawzajem.
+- **Chmura:** panel pokazuje „częściowy” i listę problemów, gdy przebieg się skończył, ale nie pobrał wszystkich źródeł, oraz czy wyszedł raport mailowy.
+- **Chmura:** „Zaktualizuj ustawienia w chmurze” przenosi też odbiorców raportu, użytkowników i kalibrację (wcześniej tylko za pierwszym razem).
+- Przeliczanie zużywa kilka razy mniej pamięci.
+
 ## 0.10.1 — 2026-12-29
 - Naprawione pobieranie GA4: błąd „401 Request had invalid authentication credentials” pojawiał się po godzinie od połączenia konta Google, bo aplikacja nie odświeżała tokenu. Ponowne łączenie konta nie jest potrzebne.
 - Instrukcja tokenu GitHub w panelu „Chmura” wymienia też wymagane uprawnienie **Workflows**.

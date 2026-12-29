@@ -71,11 +71,12 @@ class Frames:
 
 
 def _df(db: Session, model, account: str, start: dt.date, end: dt.date) -> pd.DataFrame:
-    stmt = select(model).where(model.account == account, model.date >= start, model.date <= end)
-    rows = db.execute(stmt).scalars().all()
+    # same kolumny zamiast obiektów ORM: przy milionach wierszy produktów kilka razy mniej pamięci
+    cols = list(model.__table__.columns)
+    rows = db.execute(select(*cols).where(model.account == account, model.date >= start, model.date <= end)).all()
     if not rows:
-        return pd.DataFrame(columns=[c.name for c in model.__table__.columns])
-    df = pd.DataFrame([{c.name: getattr(r, c.name) for c in model.__table__.columns} for r in rows])
+        return pd.DataFrame(columns=[c.name for c in cols])
+    df = pd.DataFrame.from_records(rows, columns=[c.name for c in cols])
     df["date"] = pd.to_datetime(df["date"]).dt.date
     return df
 
@@ -83,15 +84,19 @@ def _df(db: Session, model, account: str, start: dt.date, end: dt.date) -> pd.Da
 def load_frames(db: Session, account: Account, run_date: dt.date, lookback_days: int = 60) -> Frames:
     start = run_date - dt.timedelta(days=lookback_days)
     promo = {dt.date.fromisoformat(d) for d in (account.promo_days or []) if d}
+
+    def since(days: int) -> dt.date:
+        """Największe tabele ładujemy tylko tyle dni wstecz, ile używają ich ramki (z zapasem)."""
+        return max(start, run_date - dt.timedelta(days=days))
     return Frames(
         run_date=run_date, account=account,
         ads_campaign=_df(db, AdsCampaignDaily, account.key, start, run_date),
         ads_adgroup=_df(db, AdsAdGroupDaily, account.key, start, run_date),
-        ads_search_terms=_df(db, AdsSearchTermDaily, account.key, start, run_date),
+        ads_search_terms=_df(db, AdsSearchTermDaily, account.key, since(28), run_date),
         ads_keywords=_df(db, AdsKeywordDaily, account.key, start, run_date),
-        ads_products=_df(db, AdsProductDaily, account.key, start, run_date),
+        ads_products=_df(db, AdsProductDaily, account.key, since(14), run_date),
         ga4_campaign=_df(db, Ga4CampaignDaily, account.key, start, run_date),
-        ga4_landing=_df(db, Ga4LandingDaily, account.key, start, run_date),
+        ga4_landing=_df(db, Ga4LandingDaily, account.key, since(28), run_date),
         ga4_device=_df(db, Ga4DeviceDaily, account.key, start, run_date),
         promo_days=promo,
         ads_asset_groups=_df(db, AdsAssetGroupDaily, account.key, start, run_date),
@@ -539,6 +544,12 @@ def product_frame(f: Frames, window: int = 7) -> pd.DataFrame:
     out["cr_top_decile"] = out.groupby("campaign_id")["cr_w"].transform(lambda s: s.quantile(0.9))
     camp_impr = out.groupby("campaign_id")["impressions_w"].transform("sum")
     out["impression_share_in_campaign"] = _safe_div(out["impressions_w"], camp_impr)
+    # REC-FEED-03: produkt sprzedaje wyraźnie więcej, niż wynika z jego udziału w wyświetleniach
+    by_camp = out.groupby("campaign_id")
+    out["conv_value_share"] = _safe_div(out["conv_value_w"], by_camp["conv_value_w"].transform("sum"))
+    out["value_vs_impressions"] = _safe_div(out["conv_value_share"], out["impression_share_in_campaign"])
+    out["campaign_cr_w"] = _safe_div(by_camp["conversions_w"].transform("sum"), by_camp["clicks_w"].transform("sum"))
+    out["campaign_products_roas_w"] = _safe_div(by_camp["conv_value_w"].transform("sum"), camp_cost)
     acc = f.account
     out["break_even_roas"] = out["category"].map(lambda c: break_even_roas(acc, c))
     out["roas_w"] = _safe_div(out["conv_value_w"], out["cost_w"])

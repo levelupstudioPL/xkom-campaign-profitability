@@ -59,7 +59,9 @@ let csrf: string | null = null;
 export function setCsrf(t?: string | null) { csrf = t ?? null; }
 
 export type CloudRun = { id: number; status: string; conclusion: string | null; event: string; started_at: string | null; updated_at: string; url: string };
-export type CloudStatus = { configured: boolean; repo?: string; runs?: CloudRun[]; actions_url?: string; error?: string };
+export type CloudReport = { run_id: string | null; version: string; status: string; problems: string[]; finished_at: string | null;
+  cards: Record<string, number | null>; mail: { sent: number; errors: number } | null };
+export type CloudStatus = { configured: boolean; repo?: string; runs?: CloudRun[]; report?: CloudReport | null; actions_url?: string; error?: string };
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }

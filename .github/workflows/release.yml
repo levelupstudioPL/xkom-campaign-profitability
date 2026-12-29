@@ -111,7 +111,7 @@ jobs:
     with: {runner: macos-15-intel, arch: x64}
   mac_arm64:
     uses: ./.github/workflows/perfo-mac-build.yml
-    with: {runner: macos-15, arch: arm64}
+    with: {runner: macos-26, arch: arm64}
   mac_x64_retry:
     needs: [mac_x64]
     if: always() && needs.mac_x64.result != 'success'
@@ -121,7 +121,7 @@ jobs:
     needs: [mac_arm64]
     if: always() && needs.mac_arm64.result != 'success'
     uses: ./.github/workflows/perfo-mac-build.yml
-    with: {runner: macos-14, arch: arm64}
+    with: {runner: macos-15, arch: arm64}
 
   release:
     needs: [installer, mac_x64, mac_x64_retry, mac_arm64, mac_arm64_retry]

@@ -642,29 +642,34 @@ rules:
     verify: {metric: share_of_campaign_cost, direction: down}
 
   - id: REC-FEED-03
-    name: Najlepiej konwertujące produkty prawie nie emitują
+    name: Dobrze sprzedające produkty prawie nie emitują
     category: FEED
     level: product
     window_days: 7
     severity: medium
     enabled: true
-    params: {impression_share_max: 0.05, min_clicks: 30}
-    condition: "cr_w >= cr_top_decile and impression_share_in_campaign < @impression_share_max and clicks_w > @min_clicks"
-    value: "conv_value_w / 7 * 0.3"
-    title: "{product_title} — CR {cr_w:pct}, tylko {impression_share_in_campaign:pct} wyświetleń"
-    summary: "Produkt {item_id} ma konwersję w górnych 10% kampanii {campaign_name}, a dostaje {impression_share_in_campaign:pct} wyświetleń. Wydziel go do osobnej grupy zasobów."
+    # Wcześniej: CR >= 90. percentyl kampanii. Przy tysiącach produktów bez konwersji ten percentyl wynosi 0,
+    # więc regułę spełniał każdy produkt. Teraz: realna sprzedaż i porównanie ze średnią kampanii.
+    params: {impression_share_max: 0.05, min_clicks: 30, min_conversions: 5, min_lift: 3, min_cr_ratio: 2}
+    condition: "conversions_w >= @min_conversions and clicks_w > @min_clicks and impression_share_in_campaign < @impression_share_max and value_vs_impressions >= @min_lift and cr_w >= @min_cr_ratio * campaign_cr_w and roas_w >= campaign_products_roas_w and roas_w >= break_even_roas"
+    value: "conv_value_w / 7 * 0.3 / break_even_roas"
+    title: "{product_title} — CR {cr_w:pct}, {conversions_w:int} konw., tylko {impression_share_in_campaign:pct} wyświetleń"
+    summary: "Produkt {item_id} ma w {campaign_name} CR {cr_w:pct} (średnia kampanii {campaign_cr_w:pct}) i daje {conv_value_share:pct} wartości sprzedaży, a dostaje {impression_share_in_campaign:pct} wyświetleń. Wydziel go do osobnej grupy zasobów."
     evidence:
-      - {label: "CR (konw./klik)", col: cr_w, unit: pct, baseline: cr_top_decile, source: Ads}
+      - {label: "CR (konw./klik)", col: cr_w, unit: pct, baseline: campaign_cr_w, source: Ads}
       - {label: "Udział w wyświetleniach kampanii", col: impression_share_in_campaign, unit: pct, source: Ads}
+      - {label: "Udział w wartości sprzedaży kampanii", col: conv_value_share, unit: pct, source: Ads}
       - {label: "Wartość konwersji 7 dni", col: conv_value_w, unit: pln, source: Ads}
     action:
       steps:
-        - "Utwórz osobną grupę zasobów / kampanię z tym produktem i wyższym tROAS lub budżetem."
+        - "Utwórz osobną grupę zasobów / kampanię z tymi produktami i wyższym budżetem albo niższym tROAS."
       deep_link: products
       copy_items: ["item_id"]
     cooldown_days: 14
     verify_after_days: 14
     verify: {metric: impression_share_in_campaign, direction: up}
+    group_by: campaign_id
+    group_title: "Dobrze sprzedające produkty z małą emisją w {campaign_name}: {n:int}"
 
   # ============================================================== TRACKING
   - id: REC-TRK-01

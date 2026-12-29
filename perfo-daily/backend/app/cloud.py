@@ -14,6 +14,7 @@ import base64
 import datetime as dt
 import json
 import logging
+import os
 import time
 from pathlib import Path
 
@@ -107,6 +108,7 @@ jobs:
           python -m app.cli seed-state --file "$PERFO_DATA_DIR/state_seed.json"
           if [ -n "$DAYS" ]; then python -m app.cli sync --days "$DAYS"; fi
           python server.py --run-daily
+          python -m app.cli cycle-report --file "$PERFO_DATA_DIR/status.json"
           python -m app.cli prune-raw --keep-days 120
       - name: Log przebiegu
         if: always()
@@ -124,6 +126,7 @@ jobs:
           gh release view data -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create data -R "$GITHUB_REPOSITORY" --title "Dane Perfo Daily" --notes "Baza po ostatnim przebiegu (nie usuwać)." --prerelease
           gh release upload data perfo.db.zst -R "$GITHUB_REPOSITORY" --clobber
+          if [ -f data/status.json ]; then gh release upload data data/status.json -R "$GITHUB_REPOSITORY" --clobber; fi
 """.replace("__CODE_REPO__", CODE_REPO)
 
 README = """# Perfo Daily — chmura (prywatne)
@@ -176,17 +179,22 @@ def export_state(db: Session) -> dict:
 
 
 def import_state(db: Session, data: dict) -> dict:
-    """Wczytuje stan tylko do pustej bazy (pierwszy przebieg) — nigdy nie nadpisuje danych z chmury."""
+    """Ustawienia z serwera lokalnego → baza w chmurze. Do pustej bazy zawsze; w chmurze przy każdym przebiegu,
+    bo te tabele edytuje się tylko w aplikacji (inaczej nowi odbiorcy raportu i kalibracja nigdy by tam nie dotarły).
+    Kart, danych i historii nie dotyka. Lokalnej bazy z użytkownikami nie nadpisuje."""
     from . import models  # noqa: F401 — rejestracja tabel
     from .db import Base
     from .models import User
-    if db.scalar(select(User.id).limit(1)):
+    if db.scalar(select(User.id).limit(1)) and not settings.cloud:
         return {"skipped": "baza ma już użytkowników"}
     counts = {}
     for name in SEED_TABLES:
+        if name not in (data.get("tables") or {}):
+            continue
         t = Base.metadata.tables[name]
+        pk = list(t.primary_key.columns)[0]
         rows = []
-        for r in (data.get("tables") or {}).get(name, []):
+        for r in data["tables"][name]:
             row = {}
             for c in t.columns:
                 if c.name not in r:
@@ -198,12 +206,33 @@ def import_state(db: Session, data: dict) -> dict:
                     v = dt.date.fromisoformat(v)
                 row[c.name] = v
             rows.append(row)
-        if rows:
+        if name not in ("users", "accounts"):      # nic się do nich nie odwołuje: podmiana w całości (też usunięcia)
             db.execute(t.delete())
-            db.execute(t.insert(), rows)
+            if rows:
+                db.execute(t.insert(), rows)
+        else:
+            have = set(db.execute(select(pk)).scalars())
+            for row in rows:
+                if row[pk.name] in have:
+                    db.execute(t.update().where(pk == row[pk.name]).values(**row))
+                else:
+                    db.execute(t.insert().values(**row))
         counts[name] = len(rows)
     db.commit()
     return counts
+
+
+def cycle_report(db: Session) -> dict:
+    """Wynik ostatniego cyklu dla panelu „Chmura” (status.json w wydaniu „data”): zielony przebieg GitHuba
+    znaczy tylko, że program się nie wywrócił, a nie że pobrały się wszystkie źródła."""
+    from .models import DailyCycle
+    c = db.scalars(select(DailyCycle).order_by(DailyCycle.started_at.desc()).limit(1)).first()
+    accounts = (c.details or {}).get("accounts", {}) if c else {}
+    return {"run_id": os.environ.get("GITHUB_RUN_ID"), "version": __version__,
+            "status": c.status if c else "error", "problems": list(c.problems or [])[:20] if c else ["cykl się nie uruchomił"],
+            "finished_at": _jsonable(c.finished_at) if c else None,
+            "cards": {k: (v.get("run") or {}).get("cards") for k, v in accounts.items()},
+            "mail": (c.details or {}).get("mail") if c else None}
 
 
 def google_token_text() -> str | None:
@@ -276,6 +305,18 @@ class GitHub:
                 for r in j.get("workflow_runs", [])]
 
 
+    def report(self) -> dict | None:
+        """status.json z wydania „data” (wynik ostatniego cyklu) albo None, gdy jeszcze go nie ma."""
+        r = self.s.get(f"{API}/repos/{self.repo}/releases/tags/data", headers=self.h, timeout=30)
+        if r.status_code != 200:
+            return None
+        asset = next((a for a in r.json().get("assets", []) if a["name"] == "status.json"), None)
+        if asset is None:
+            return None
+        r = self.s.get(asset["url"], headers={**self.h, "Accept": "application/octet-stream"}, timeout=30)
+        return r.json() if r.status_code == 200 else None
+
+
 def setup(db: Session, repo: str, token: str, *, first_days: str = "90", session: requests.Session | None = None) -> dict:
     gh = GitHub(repo, token, session)
     info = gh.check_private()
@@ -305,8 +346,14 @@ def status(session: requests.Session | None = None) -> dict:
     if not (settings.cloud_repo and settings.cloud_token):
         return {"configured": False}
     try:
-        runs = GitHub(settings.cloud_repo, settings.cloud_token, session).last_runs()
-        return {"configured": True, "repo": settings.cloud_repo, "runs": runs,
+        gh = GitHub(settings.cloud_repo, settings.cloud_token, session)
+        runs = gh.last_runs()
+        try:
+            rep = gh.report()
+        except Exception as e:  # noqa: BLE001 — brak raportu nie może ukryć statusu przebiegów
+            log.warning("raport cyklu z chmury: %s", e)
+            rep = None
+        return {"configured": True, "repo": settings.cloud_repo, "runs": runs, "report": rep,
                 "actions_url": f"https://github.com/{settings.cloud_repo}/actions"}
     except Exception as e:  # noqa: BLE001
         return {"configured": True, "repo": settings.cloud_repo, "error": str(e)[:300]}

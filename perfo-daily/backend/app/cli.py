@@ -186,7 +186,7 @@ def cmd_reset_password(args):
 
 
 def cmd_seed_state(args):
-    """Chmura: pierwszy przebieg — użytkownicy, konta, kalibracja i lista mailingowa z serwera lokalnego."""
+    """Chmura: użytkownicy, konta, kalibracja i lista mailingowa z serwera lokalnego (przy każdym przebiegu)."""
     import json
 
     from .cloud import import_state
@@ -197,6 +197,19 @@ def cmd_seed_state(args):
     init_db()
     with SessionLocal() as db:
         print("Stan:", import_state(db, json.loads(f.read_text(encoding="utf-8"))))
+
+
+def cmd_cycle_report(args):
+    """Chmura: wynik ostatniego cyklu do pliku JSON (czyta go panel „Chmura” w aplikacji)."""
+    import json
+
+    from .cloud import cycle_report
+    with SessionLocal() as db:
+        rep = cycle_report(db)
+    Path(args.file).write_text(json.dumps(rep, ensure_ascii=False), encoding="utf-8")
+    print(f"Wynik cyklu: {rep['status']}")
+    for p in rep["problems"]:
+        print(f"::warning::{p}")
 
 
 def cmd_prune_raw(args):
@@ -259,6 +272,9 @@ def main(argv=None):
     ss = sub.add_parser("seed-state", help="chmura: wczytaj stan z serwera lokalnego do pustej bazy")
     ss.add_argument("--file", required=True)
     ss.set_defaults(fn=cmd_seed_state)
+    cr = sub.add_parser("cycle-report", help="chmura: wynik ostatniego cyklu do JSON")
+    cr.add_argument("--file", required=True)
+    cr.set_defaults(fn=cmd_cycle_report)
     pr2 = sub.add_parser("prune-raw", help="usuń surowe dane starsze niż N dni + VACUUM")
     pr2.add_argument("--keep-days", type=int, default=120)
     pr2.set_defaults(fn=cmd_prune_raw)

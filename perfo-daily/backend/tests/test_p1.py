@@ -184,3 +184,34 @@ def test_migration_adds_missing_column(tmp_path):
         assert {"merchant_id", "target_roas", "default_margin"} <= cols
     finally:
         dbmod.engine = old
+
+
+def test_rerun_same_day_replaces_open_cards_and_keeps_handled():
+    day = dt.date(2026, 10, 14)
+    _demo(day)
+    with SessionLocal() as db:
+        q = db.query(Card).filter_by(account="xkom", run_date=day)
+        card = q.filter_by(status="open").first()
+        fp, cid = card.fingerprint, card.id
+        card.status = "done"
+        db.commit()
+        run_account(db, db.get(Account, "xkom"), day)
+        fps = [c.fingerprint for c in db.query(Card).filter_by(account="xkom", run_date=day)]
+        assert len(fps) == len(set(fps))
+        assert [c.id for c in db.query(Card).filter_by(account="xkom", run_date=day, fingerprint=fp)] == [cid]
+
+
+def test_feed03_needs_real_sales():
+    """Produkt bez konwersji nie może być „najlepiej konwertujący” (percentyl 90 = 0 przy tysiącach produktów)."""
+    import pandas as pd
+
+    from app.rules.engine import evaluate_rule, load_catalog
+    rule = next(r for r in load_catalog() if r.id == "REC-FEED-03")
+    base = {"account": "xkom", "campaign_id": "1", "campaign_name": "K", "clicks_w": 60.0, "impression_share_in_campaign": 0.01,
+            "campaign_cr_w": 0.01, "campaign_products_roas_w": 12.0, "break_even_roas": 10.0}
+    good = {**base, "item_id": "a", "product_title": "A", "conversions_w": 6.0, "cr_w": 0.1, "roas_w": 40.0,
+            "conv_value_w": 6000.0, "conv_value_share": 0.05, "value_vs_impressions": 5.0}
+    zero = {**base, "item_id": "b", "product_title": "B", "conversions_w": 0.0, "cr_w": 0.0, "roas_w": 0.0,
+            "conv_value_w": 0.0, "conv_value_share": 0.0, "value_vs_impressions": 0.0}
+    out = evaluate_rule(rule, {"product": pd.DataFrame([good, zero])})
+    assert len(out) == 1 and [m["object_id"] for m in out[0].members] == ["a"]

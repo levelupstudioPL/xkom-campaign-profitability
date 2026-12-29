@@ -37,12 +37,15 @@ export default function CloudPanel() {
   };
   if (!st) return null;
   const last = st.runs?.[0];
+  // raport dotyczy zakończonego przebiegu; zielony GitHub bez kompletu danych = „częściowy”
+  const rep = st.report && last && st.report.run_id === String(last.id) ? st.report : null;
+  const partial = last?.conclusion === "success" && rep != null && rep.status !== "ok";
   return (
     <div className="panel" style={{ marginBottom: 12 }}>
       <h2>Chmura — poranny cykl bez włączonego komputera</h2>
       <p className="muted small">Cykl (pobranie z Google, przeliczenie list, weryfikacja, raport mailowy) działa codziennie ok. 7:00
         w GitHub Actions w <b>prywatnym</b> repo. Aplikacja wysyła tam ustawienia, klucze i połączenie Google jako zaszyfrowane sekrety.
-        Po zmianie ustawień kliknij „Zaktualizuj ustawienia w chmurze”.</p>
+        Po zmianie ustawień, odbiorców raportu, użytkowników albo kalibracji kliknij „Zaktualizuj ustawienia w chmurze”.</p>
       {!st.configured && (
         <ol className="small">
           <li>Na GitHubie utwórz <b>prywatne</b>, puste repo, np. <code>levelupstudioPL/perfo-daily-cloud</code>.</li>
@@ -64,9 +67,12 @@ export default function CloudPanel() {
         </>}
       </div>
       {st.error && <div className="error" style={{ marginTop: 8 }}>{st.error}</div>}
-      {last && <p className="small" style={{ marginTop: 8 }}>Ostatni przebieg: <b>{runLabel(last)}</b>
+      {last && <p className="small" style={{ marginTop: 8 }}>Ostatni przebieg: <b>{partial ? (rep.status === "error" ? "błąd" : "częściowy — brakuje części danych") : runLabel(last)}</b>
         {last.started_at && <> · {new Date(last.started_at).toLocaleString("pl-PL")}</>} · <a href={last.url} target="_blank" rel="noreferrer">log</a>
         {st.actions_url && <> · <a href={st.actions_url} target="_blank" rel="noreferrer">wszystkie</a></>}</p>}
+      {rep && <p className="muted small">Karty: {Object.entries(rep.cards).map(([k, n]) => `${k} ${n ?? "—"}`).join(", ") || "brak"}
+        {" · "}{rep.mail ? `raport mailowy: wysłano ${rep.mail.sent}${rep.mail.errors ? `, błędy ${rep.mail.errors}` : ""}` : "raport mailowy nie został wysłany (brak odbiorców albo serwera poczty)"}</p>}
+      {partial && rep.problems.length > 0 && <div className="error"><ul style={{ margin: 0, paddingLeft: 18 }}>{rep.problems.map((p, i) => <li key={i} className="small">{p}</li>)}</ul></div>}
     </div>
   );
 }

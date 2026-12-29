@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 import yaml
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from ..config import settings
@@ -393,10 +393,16 @@ def run_account(db: Session, acc: Account, run_date: dt.date, catalog: list[Rule
     for p in prev:
         prev_by_fp.setdefault(p.fingerprint, p)
 
+    # ponowne przeliczenie tego samego dnia: karty już obsłużone przez człowieka zostają i nie wracają jako nowe
+    handled_today = set(db.execute(select(Card.fingerprint).where(
+        Card.account == acc.key, Card.run_date == run_date, Card.status.in_(["done", "snoozed", "dismissed"]))).scalars())
+
     scored: list[tuple[float, Candidate, float]] = []
     for c in candidates:
         fp = c.fingerprint
         novelty = 1.0
+        if fp in handled_today:
+            continue
         m = mutes.get(fp)
         if m and (m.until is None or m.until >= run_date):
             continue
@@ -428,6 +434,8 @@ def run_account(db: Session, acc: Account, run_date: dt.date, catalog: list[Rule
         if c.campaign_id and c.rule.category in suppressed_campaigns.get(c.campaign_id, set()):
             continue
         okey = f"{c.rule.level}|{c.object_id}"
+        if c.members:   # karty zbiorcze różnych reguł w jednej kampanii dotyczą różnych produktów/haseł
+            okey += f"|{c.rule.id}"
         if okey in seen_objects:
             seen_objects[okey].related = seen_objects[okey].related + [
                 {"rule_id": c.rule.id, "title": fmt(c.rule.group_title if c.members else c.rule.title, c.row), "value_pln": round(c.value, 2)}]
@@ -460,6 +468,8 @@ def run_account(db: Session, acc: Account, run_date: dt.date, catalog: list[Rule
     # poprzednie otwarte karty tego konta wygasają (nowa lista dnia)
     db.execute(update(Card).where(Card.account == acc.key, Card.run_date < run_date, Card.status == "open")
                .values(status="expired"))
+    # lista z wcześniejszego przeliczenia tego samego dnia jest zastępowana, nie dublowana
+    db.execute(delete(Card).where(Card.account == acc.key, Card.run_date == run_date, Card.status.in_(["open", "expired"])))
     for card in cards:
         db.add(card)
     db.commit()

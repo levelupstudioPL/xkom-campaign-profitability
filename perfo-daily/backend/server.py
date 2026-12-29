@@ -204,6 +204,8 @@ def _after_cycle(db, cycle, log) -> None:
         try:
             res = brief.send(db, b)
             log.info("raport mailowy: wysłano %s, błędy %s", len(res["sent"]), len(res["errors"]))
+            cycle.details = {**(cycle.details or {}), "mail": {"sent": len(res["sent"]), "errors": len(res["errors"])}}
+            db.commit()
         except Exception:
             log.exception("raport mailowy")
 

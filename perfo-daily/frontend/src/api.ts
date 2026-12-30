@@ -59,6 +59,13 @@ let csrf: string | null = null;
 export function setCsrf(t?: string | null) { csrf = t ?? null; }
 
 export type CloudRun = { id: number; status: string; conclusion: string | null; event: string; started_at: string | null; updated_at: string; url: string };
+export type FeedbackItem = {
+  id: string; created_at: string; kind: string; rating: number | null; text: string; account: string | null; version: string;
+  status: string; reply: string | null; reply_at: string | null; reply_by_name: string | null; user_name: string; mine: boolean;
+};
+export type FeedbackList = { items: FeedbackItem[]; can_manage: boolean; new: number; avg_rating: number | null; ratings: number };
+export type Dismissals = { days: number; total: number; counts: Record<string, number>; cards: {
+  id: string; account: string; rule_id: string; title: string; campaign_name: string | null; reason: string | null; comment: string | null; by: string; at: string | null }[] };
 export type StateDb = { configured: boolean; host?: string; ok?: boolean; error?: string; size_mb?: number };
 export type CloudReport = { run_id: string | null; version: string; status: string; problems: string[]; finished_at: string | null;
   cards: Record<string, number | null>; mail: { sent: number; errors: number } | null };
@@ -139,6 +146,11 @@ export const api = {
   calibrationHints: (key: string) => call<CalibrationHints>("GET", `/api/rules/account/${encodeURIComponent(key)}/hints`),
   health: () => call<Health>("GET", "/api/admin/health"),
   backups: () => call<{ backups: { name: string; bytes: number; created_at: string }[]; dir: string; copy_dir: string | null }>("GET", "/api/admin/backups"),
+  feedback: () => call<FeedbackList>("GET", "/api/feedback"),
+  feedbackCount: () => call<{ new: number }>("GET", "/api/feedback/new-count"),
+  feedbackSend: (body: { kind: string; text: string; rating?: number; account?: string }) => call<FeedbackItem>("POST", "/api/feedback", body),
+  feedbackUpdate: (id: string, body: { status?: string; reply?: string }) => call<FeedbackItem>("PATCH", `/api/feedback/${id}`, body),
+  dismissals: (days: number) => call<Dismissals>("GET", `/api/feedback/dismissals?days=${days}`),
   stateDb: () => call<StateDb>("GET", "/api/admin/state-db"),
   stateDbConnect: (url: string) => call<{ copied: Record<string, number>; used_existing: boolean; cloud: string | null }>("POST", "/api/admin/state-db", { url }),
   cloudStatus: () => call<CloudStatus>("GET", "/api/admin/cloud/status"),

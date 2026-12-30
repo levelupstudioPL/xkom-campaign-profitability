@@ -432,7 +432,7 @@ def run_account(db: Session, acc: Account, run_date: dt.date, catalog: list[Rule
             elif p.status == "done":
                 novelty = 0.25
             elif p.status == "dismissed":
-                continue
+                novelty = 0.5     # wyciszenie po odrzuceniu już minęło (sprawdzone wyżej) — karta może wrócić
         score = c.value * c.confidence * c.rule.urgency * novelty
         scored.append((score, c, novelty))
     scored.sort(key=lambda t: -t[0])

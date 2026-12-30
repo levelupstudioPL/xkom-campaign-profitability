@@ -11,7 +11,7 @@ from sqlalchemy.exc import DataError, DBAPIError, IntegrityError, InterfaceError
 
 from .config import settings
 from .db import SessionLocal, init_db
-from .routers import admin, auth, brief, cards, google, imports, rules, setup, status, update
+from .routers import admin, auth, brief, cards, feedback, google, imports, rules, setup, status, update
 from .security import SecurityHeadersMiddleware, purge_expired_sessions
 
 logging.basicConfig(level=logging.DEBUG if settings.debug else logging.INFO,
@@ -58,6 +58,7 @@ app.include_router(google.router)
 app.include_router(update.router)
 app.include_router(admin.router)
 app.include_router(brief.router)
+app.include_router(feedback.router)
 
 
 @app.exception_handler(DBAPIError)

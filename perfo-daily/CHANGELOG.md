@@ -3,6 +3,12 @@
 Każde wydanie publikuje tę listę na stronie pobierania i w opisie wydania. Nowa wersja = nowy wpis na górze
 (format `## <wersja> — <data>`); publikacja bez wpisu dla swojej wersji się nie uda.
 
+## 0.12.0 — 2026-12-30
+- **Powód odrzucenia zadania:** po kliknięciu „Odrzuć” aplikacja pyta „Dlaczego odrzucasz to zadanie?”. Trzeba wybrać jeden z ośmiu powodów, a każdy ma pytanie pomocnicze. Od powodu zależy, po ilu dniach zadanie może wrócić.
+- **Zakładka Feedback:** zgłoszenia do całej aplikacji (błąd, pomysł, pytanie, działa dobrze) z oceną 1–5. Lead i admin widzą wszystkie, zmieniają status i odpowiadają; specjalista widzi swoje i odpowiedzi. Tam też zestawienie powodów odrzuceń z komentarzami.
+- „Problem jest, ale zalecenie jest złe” obniża trafność reguły w Kalibracji.
+- **Chmura:** trzy poranne terminy zamiast jednego, bo GitHub potrafi pominąć zaplanowane uruchomienie. Jeśli mimo to cykl nie ruszy, włączony komputer z serwerem uruchomi go po 7:15.
+
 ## 0.11.3 — 2026-12-29
 - **Status** pokazuje świeżość danych z chmury (wcześniej tylko dane pobrane na ten komputer, np. GA4 sprzed 14 dni).
 - Codzienne pobieranie samo uzupełnia dziury po awarii albo wyłączonym komputerze (do 45 dni wstecz).

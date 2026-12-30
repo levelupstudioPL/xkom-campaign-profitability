@@ -42,7 +42,11 @@ name: Perfo Daily — cykl
 
 on:
   schedule:
-    - cron: "40 4 * * *"     # 4:40 UTC = 5:40 zimą / 6:40 latem; GitHub bywa opóźniony do ~1 h, gotowe przed 8:00
+    # GitHub potrafi opóźnić albo pominąć zaplanowane uruchomienie, stąd trzy terminy; kolejne kończą się od razu,
+    # gdy dzisiejszy cykl już się udał. Czas UTC: 5:17/6:03/6:41 zimą, godzinę później latem.
+    - cron: "17 4 * * *"
+    - cron: "3 5 * * *"
+    - cron: "41 5 * * *"
   workflow_dispatch:
     inputs:
       days:
@@ -58,7 +62,24 @@ permissions:
   contents: write
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.g.outputs.run }}
+    steps:
+      - id: g
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && gh release download data -R "$GITHUB_REPOSITORY" -p status.json 2>/dev/null; then
+            run=$(python3 -c "import json,datetime as d; s=json.load(open('status.json')); print('false' if s['status']=='ok' and (s.get('finished_at') or '')[:10]==d.datetime.now(d.timezone.utc).strftime('%Y-%m-%d') else 'true')")
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"; echo "uruchomić cykl: $run"
   cycle:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     env:
@@ -359,6 +380,27 @@ def status(session: requests.Session | None = None) -> dict:
                 "actions_url": f"https://github.com/{settings.cloud_repo}/actions"}
     except Exception as e:  # noqa: BLE001
         return {"configured": True, "repo": settings.cloud_repo, "error": str(e)[:300]}
+
+
+def ensure_today(db: Session, session: requests.Session | None = None) -> str:
+    """Zabezpieczenie: gdy GitHub pominął poranny termin, włączony komputer sam uruchamia cykl w chmurze."""
+    from .models import DailyCycle
+    if settings.cloud or not (settings.cloud_repo and settings.cloud_token and settings.state_database_url):
+        return "nie dotyczy"
+    midnight = dt.datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+    for c in db.scalars(select(DailyCycle).where(DailyCycle.started_at >= midnight.astimezone(dt.UTC))):
+        if c.status in ("ok", "partial"):
+            return "już był"
+    gh = GitHub(settings.cloud_repo, settings.cloud_token, session)
+    for r in gh.last_runs(5):
+        started = dt.datetime.fromisoformat((r["started_at"] or r["updated_at"]).replace("Z", "+00:00"))
+        if r["status"] != "completed":
+            return "już trwa"
+        if r["event"] == "workflow_dispatch" and started >= midnight:
+            return "już próbowano"      # nieudany przebieg: nie ponawiamy w kółko, błąd widać w panelu Chmura
+    gh.dispatch(gh.check_private().get("default_branch") or "main")
+    log.warning("poranny cykl w chmurze nie ruszył z harmonogramu — uruchomiono go z tego komputera")
+    return "uruchomiono"
 
 
 def remember(repo: str, token: str) -> None:

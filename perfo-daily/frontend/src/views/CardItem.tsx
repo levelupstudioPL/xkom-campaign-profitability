@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { api, ApiError, pln, type Card } from "../api";
+import { REASONS, reasonLabel } from "../reasons";
 
 const SEV_PL: Record<string, string> = { critical: "Krytyczna", high: "Wysoka", medium: "Średnia", low: "Niska" };
 const CAT_PL: Record<string, string> = { KOSZT: "Koszt", STRAT: "Strategia", CONT: "Content", KW: "Słowa", LAND: "Landing", FEED: "Feed", TRK: "Tracking", CENA: "Cena" };
 const STATUS_PL: Record<string, string> = { open: "Otwarta", done: "Zrobione", snoozed: "Odłożona", dismissed: "Odrzucona", expired: "Wygasła" };
-const REASONS: [string, string][] = [["intended", "To celowe — tak ma być"], ["bad_rule", "Zła reguła / zły próg"], ["bad_data", "Złe dane"], ["other", "Inne"]];
 
 export function CardItem({ card, onChange, defaultOpen = false, showStatus = false, claude = false }:
   { card: Card; onChange: (c: Card) => void; defaultOpen?: boolean; showStatus?: boolean; claude?: boolean }) {
@@ -26,7 +26,7 @@ export function CardItem({ card, onChange, defaultOpen = false, showStatus = fal
   const [error, setError] = useState<string | null>(null);
   const [comment, setComment] = useState("");
   const [snooze, setSnooze] = useState(3);
-  const [reason, setReason] = useState("intended");
+  const [reason, setReason] = useState("")   // bez domyślnego powodu: odrzucenie wymaga świadomego wyboru;
   const [forever, setForever] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -43,6 +43,7 @@ export function CardItem({ card, onChange, defaultOpen = false, showStatus = fal
     if (window.perfoDesktop) window.perfoDesktop.openExternal(url); else window.open(url, "_blank", "noopener");
   };
   const vr = card.verify_result;
+  const picked = REASONS.find((r) => r.key === reason);
 
   return (
     <div className={`card ${card.severity} ${card.status === "done" ? "done" : ""}`}>
@@ -110,7 +111,7 @@ export function CardItem({ card, onChange, defaultOpen = false, showStatus = fal
           )}
           {card.status === "done" && !vr && card.verify_due && <div className="verify">Zrobione{card.status_by_name ? ` przez ${card.status_by_name}` : ""} — weryfikacja efektu {card.verify_due}{card.comment ? ` · „${card.comment}”` : ""}</div>}
           {card.status === "snoozed" && <div className="verify">Odłożona do {card.snooze_until}</div>}
-          {card.status === "dismissed" && <div className="verify">Odrzucona: {REASONS.find((r) => r[0] === card.dismiss_reason)?.[1]}{card.comment ? ` · „${card.comment}”` : ""}</div>}
+          {card.status === "dismissed" && <div className="verify">Odrzucona: {reasonLabel(card.dismiss_reason)}{card.comment ? ` · „${card.comment}”` : ""}</div>}
           {claude && (
             <div className="ai">
               <div className="row" style={{ gap: 6 }}>
@@ -145,8 +146,8 @@ export function CardItem({ card, onChange, defaultOpen = false, showStatus = fal
           {error && <div className="error">{error}</div>}
           <div className="actions">
             {card.status !== "done" && <button className="primary" disabled={busy} onClick={() => act({ status: "done" })}>Zrobione</button>}
-            {card.status === "open" && <button disabled={busy} onClick={() => setDialog("snooze")}>Odłóż</button>}
-            {card.status === "open" && <button disabled={busy} onClick={() => setDialog("dismiss")}>Odrzuć</button>}
+            {card.status === "open" && <button disabled={busy} onClick={() => { setComment(""); setError(null); setDialog("snooze"); }}>Odłóż</button>}
+            {card.status === "open" && <button disabled={busy} onClick={() => { setReason(""); setComment(""); setForever(false); setError(null); setDialog("dismiss"); }}>Odrzuć</button>}
             {card.status !== "open" && card.status !== "expired" && <button className="ghost" disabled={busy} onClick={() => act({ status: "open" })}>Przywróć</button>}
             <span className="muted small">score {Math.round(card.score).toLocaleString("pl-PL")}</span>
           </div>
@@ -167,13 +168,22 @@ export function CardItem({ card, onChange, defaultOpen = false, showStatus = fal
               </>
             ) : (
               <>
-                <h2>Odrzuć kartę</h2>
-                <p className="muted small">Powód uczy system: „celowe” wycisza regułę dla tego obiektu na 30 dni, „zła reguła” trafia do przeglądu progów.</p>
-                <div className="field"><label>Powód</label>
-                  <select value={reason} onChange={(e) => setReason(e.target.value)}>{REASONS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
-                <div className="field"><label>Komentarz</label><input value={comment} onChange={(e) => setComment(e.target.value)} /></div>
-                <div className="field"><label><input type="checkbox" checked={forever} onChange={(e) => setForever(e.target.checked)} style={{ width: "auto", marginRight: 6 }} />Nie pokazuj więcej tej reguły dla tego obiektu</label></div>
-                <div className="actions"><button className="primary" disabled={busy} onClick={() => act({ status: "dismissed", dismiss_reason: reason, comment, mute_forever: forever })}>Odrzuć</button><button onClick={() => setDialog(null)}>Anuluj</button></div>
+                <h2>Dlaczego odrzucasz to zadanie?</h2>
+                <div className="reasons" role="radiogroup" aria-label="Powód odrzucenia">
+                  {REASONS.map((r) => (
+                    <label key={r.key} className={reason === r.key ? "chosen" : ""}>
+                      <input type="radio" name={`reason-${card.id}`} checked={reason === r.key} onChange={() => setReason(r.key)} />{r.label}
+                    </label>
+                  ))}
+                </div>
+                {picked && <>
+                  <div className="field"><label>{picked.ask}{picked.key === "other" ? "" : " (opcjonalnie)"}</label>
+                    <textarea rows={2} maxLength={1000} value={comment} onChange={(e) => setComment(e.target.value)} /></div>
+                  <p className="muted small">{forever && picked.key !== "blocked" ? "Zadanie nie wróci już dla tego obiektu." : picked.effect}</p>
+                </>}
+                {error && <div className="error">{error}</div>}
+                {picked && picked.key !== "blocked" && <div className="field"><label><input type="checkbox" checked={forever} onChange={(e) => setForever(e.target.checked)} style={{ width: "auto", marginRight: 6 }} />Nie pokazuj więcej tej reguły dla tego obiektu</label></div>}
+                <div className="actions"><button className="primary" disabled={busy || !picked || (picked.key === "other" && comment.trim().length < 3)} onClick={() => act({ status: "dismissed", dismiss_reason: reason, comment: comment.trim(), mute_forever: forever && reason !== "blocked" })}>Odrzuć zadanie</button><button onClick={() => setDialog(null)}>Anuluj</button></div>
               </>
             )}
           </div>

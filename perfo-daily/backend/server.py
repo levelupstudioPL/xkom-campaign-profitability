@@ -78,6 +78,7 @@ def main() -> None:
             webbrowser.open(url)
             return
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()
+        threading.Thread(target=_watch_cloud, daemon=True, name="chmura").start()
         import uvicorn
 
         from app.main import app
@@ -95,6 +96,7 @@ def main() -> None:
     if not args.no_browser and settings.open_browser:
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()
 
+    threading.Thread(target=_watch_cloud, daemon=True, name="chmura").start()
     import uvicorn
 
     from app.main import app
@@ -106,6 +108,34 @@ def _run_daily() -> None:
     from app.heavy_lock import heavy_lock
     with heavy_lock:
         _run_daily_cycle()
+
+
+def _call_cloud(db, log) -> None:
+    from app import cloud
+    try:
+        log.info("cykl w chmurze: %s", cloud.ensure_today(db))
+    except Exception as e:  # noqa: BLE001 — brak internetu/GitHuba nie może zatrzymać lokalnego pobierania
+        log.warning("nie udało się sprawdzić cyklu w chmurze: %s", e)
+
+
+def _watch_cloud() -> None:
+    """Co 30 min po 7:15: jeśli dzisiejszego cyklu w chmurze nie było, uruchom go."""
+    import datetime as dt
+    import time
+
+    from app.config import settings
+    from app.db import SessionLocal
+    log = logging.getLogger("perfo.daily")
+    time.sleep(60)
+    while True:
+        now = dt.datetime.now()
+        if (now.hour, now.minute) >= (7, 15) and settings.cloud_repo and settings.state_database_url:
+            try:
+                with SessionLocal() as db:
+                    _call_cloud(db, log)
+            except Exception as e:  # noqa: BLE001
+                log.warning("sprawdzanie chmury: %s", e)
+        time.sleep(1800)
 
 
 def _cloud_makes_lists(session_factory) -> bool:
@@ -148,6 +178,7 @@ def _run_daily_cycle() -> None:
     if _cloud_makes_lists(SessionLocal):
         # listy liczy chmura i zapisuje do wspólnej bazy; tu tylko odświeżamy surowe dane (kalibracja, podgląd)
         with SessionLocal() as db:
+            _call_cloud(db, log)
             for acc in db.execute(select(Account)).scalars().all():
                 try:
                     for r in sync_account(db, acc):

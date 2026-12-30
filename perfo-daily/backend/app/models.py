@@ -282,7 +282,10 @@ class Ga4DeviceDaily(_Daily, Base):
 # ---------------------------------------------------------------- karty i reguły
 
 CARD_STATUSES = ("open", "done", "snoozed", "dismissed")
-DISMISS_REASONS = ("intended", "bad_rule", "bad_data", "other")
+# powód odrzucenia → na ile dni wyciszyć regułę dla tego obiektu
+DISMISS_REASONS = {"intended": 30, "already_done": 14, "not_worth": 30, "bad_advice": 30, "bad_rule": 30, "bad_data": 7,
+                   "blocked": 7, "other": 30}
+DISMISS_WRONG = ("bad_rule", "bad_data", "bad_advice")   # liczą się przeciw trafności reguły
 
 
 class Card(Base):
@@ -357,6 +360,27 @@ class PipelineRun(Base):
     cards_created: Mapped[int] = mapped_column(Integer, default=0)
     data_quality: Mapped[dict] = mapped_column(JSON(none_as_null=True), default=dict)
     log: Mapped[list] = mapped_column(JSON(none_as_null=True), default=list)
+
+
+FEEDBACK_KINDS = ("bug", "idea", "question", "praise")
+FEEDBACK_STATUSES = ("new", "planned", "done", "rejected")
+
+
+class Feedback(Base):
+    """Opinie zespołu o całej aplikacji (nie o pojedynczej karcie) z odpowiedzią osoby prowadzącej."""
+    __tablename__ = "feedback"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
+    user_id: Mapped[str] = mapped_column(String(32), index=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    rating: Mapped[int | None] = mapped_column(Integer, nullable=True)      # 1-5, opcjonalna
+    text: Mapped[str] = mapped_column(Text)
+    account: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    version: Mapped[str] = mapped_column(String(32), default="")
+    status: Mapped[str] = mapped_column(String(16), default="new", index=True)
+    reply: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reply_by: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    reply_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class DailyCycle(Base):

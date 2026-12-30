@@ -104,3 +104,17 @@ tr.off td { opacity: .5; }
 .banner button { margin-left: 8px; }
 button.link { background: none; border: none; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
 .tag-flag { background: #fef2f2; color: var(--critical); border-radius: 99px; padding: 1px 8px; font-size: 11px; white-space: nowrap; }
+
+/* powód odrzucenia i feedback */
+.dialog .box { max-height: 92vh; overflow: auto; }
+.reasons { display: grid; gap: 4px; margin-bottom: 12px; }
+.reasons label { display: flex; align-items: center; gap: 8px; margin: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; color: var(--ink); cursor: pointer; }
+.reasons label:hover { border-color: #cbd5e1; }
+.reasons label.chosen, .choices button.chosen { border-color: var(--accent); background: #eef2ff; }
+.reasons input { width: auto; margin: 0; flex: none; }
+.choices { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; }
+.feedback-item { padding: 12px 0; border-top: 1px solid var(--line); }
+.topbar .count { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 600; }
+.bar { height: 8px; border-radius: 4px; background: var(--low-bg); }
+.bar > div { height: 100%; border-radius: 4px; background: var(--accent); }
+textarea { resize: vertical; }

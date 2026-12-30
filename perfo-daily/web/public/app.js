@@ -4,7 +4,7 @@
 const SEV = { critical: "krytyczne", high: "wysokie", medium: "średnie", low: "niskie" };
 const CAT = { KOSZT: "Koszt", STRAT: "Strategia", CONT: "Treść", KW: "Słowa kluczowe", LAND: "Landing", FEED: "Feed", TRK: "Tracking", CENA: "Cena", PMAX: "PMax", CHG: "Zmiany" };
 const STATUS = { open: "otwarte", done: "zrobione", snoozed: "odłożone", dismissed: "nie dotyczy", expired: "wygasłe" };
-const REASONS = { intended: "celowe ustawienie", bad_rule: "reguła się myli", bad_data: "złe dane", other: "inny powód" };
+const REASONS = { intended: "celowe ustawienie", already_done: "już zrobione", not_worth: "nie warto", blocked: "zablokowane", bad_advice: "złe zalecenie", bad_rule: "reguła się myli", bad_data: "złe dane", other: "inny powód" };
 const VERIFY = { improved: "poprawa", no_change: "bez zmian", worse: "pogorszenie", no_data: "brak danych" };
 
 let DATA = null;

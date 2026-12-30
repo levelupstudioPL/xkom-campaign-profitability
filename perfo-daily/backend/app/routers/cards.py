@@ -173,9 +173,11 @@ def set_status(card_id: str, body: StatusIn, request: Request, user: User = Depe
         c.snooze_until = today + dt.timedelta(days=days)
     elif body.status == "dismissed":
         if body.dismiss_reason not in DISMISS_REASONS:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Powód musi być jednym z {DISMISS_REASONS}")
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Powód musi być jednym z {tuple(DISMISS_REASONS)}")
+        if body.dismiss_reason == "other" and not (body.comment or "").strip():
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Napisz krótko, dlaczego odrzucasz to zadanie")
         c.dismiss_reason = body.dismiss_reason
-        db.add(RuleMute(fingerprint=c.fingerprint, until=None if body.mute_forever else today + dt.timedelta(days=30),
+        db.add(RuleMute(fingerprint=c.fingerprint, until=None if body.mute_forever else today + dt.timedelta(days=DISMISS_REASONS[body.dismiss_reason]),
                         reason=f"dismissed:{body.dismiss_reason}", created_by=user.id))
     elif body.status == "open":
         c.verify_due, c.verify_result = None, None

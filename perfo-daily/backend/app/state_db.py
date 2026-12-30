@@ -20,7 +20,7 @@ from .config import settings
 log = logging.getLogger("perfo.state")
 
 STATE_TABLES = ("users", "user_sessions", "audit_log", "login_attempts", "accounts", "cards", "rule_overrides",
-                "rule_mutes", "pipeline_runs", "daily_cycles", "daily_briefs", "mail_recipients")
+                "rule_mutes", "pipeline_runs", "daily_cycles", "daily_briefs", "mail_recipients", "feedback")
 # czego nie przenosimy przy podłączeniu: licznik prób logowania jest chwilowy
 _SKIP_COPY = {"login_attempts"}
 

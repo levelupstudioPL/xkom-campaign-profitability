@@ -6,13 +6,14 @@ import History from "./views/History";
 import Rules from "./views/Rules";
 import Data from "./views/Data";
 import Status from "./views/Status";
+import Feedback from "./views/Feedback";
 import Setup from "./views/Setup";
 import Reset from "./views/Reset";
 import UpdateBanner from "./views/UpdateBanner";
 import HealthBanner from "./views/HealthBanner";
 import ChangePassword from "./views/ChangePassword";
 
-type View = "today" | "status" | "history" | "rules" | "data";
+type View = "today" | "status" | "history" | "rules" | "data" | "feedback";
 
 declare global {
   interface Window {
@@ -33,6 +34,10 @@ export default function App() {
   const [account, setAccount] = useState<string>(() => localStorage.getItem("perfo.account") || "");
   const [view, setView] = useState<View>("today");
   const [claude, setClaude] = useState(false);
+  const [newFeedback, setNewFeedback] = useState(0);
+  const refreshFeedback = useCallback(() => { api.feedbackCount().then((r) => setNewFeedback(r.new)).catch(() => setNewFeedback(0)); }, []);
+  const signedIn = !!user && !user.must_change_password;
+  useEffect(() => { if (signedIn) refreshFeedback(); }, [signedIn, refreshFeedback]);
 
   const loadAccounts = useCallback(async () => {
     api.googleStatus().then((g) => setClaude(!!g.claude_configured)).catch(() => setClaude(false));
@@ -85,6 +90,7 @@ export default function App() {
           <button className={view === "history" ? "active" : ""} onClick={() => setView("history")}>Historia</button>
           <button className={view === "rules" ? "active" : ""} onClick={() => setView("rules")}>Reguły</button>
           <button className={view === "data" ? "active" : ""} onClick={() => setView("data")}>Dane</button>
+          <button className={view === "feedback" ? "active" : ""} onClick={() => setView("feedback")}>Feedback{newFeedback > 0 && <span className="count" aria-label={`nowe zgłoszenia: ${newFeedback}`}>{newFeedback}</span>}</button>
         </nav>
         <span className="spacer" />
         <span className="muted small">{user.name} · {user.role}</span>
@@ -97,6 +103,7 @@ export default function App() {
         {!account && <div className="empty">Brak dostępu do żadnego konta — poproś administratora.</div>}
         {account && view === "today" && <Today key={rev} account={account} acc={acc} user={user} canManage={canManage} claude={claude} />}
         {view === "status" && <Status />}
+        {view === "feedback" && <Feedback account={account} accounts={accounts} onChanged={refreshFeedback} />}
         {account && view === "history" && <History account={account} user={user} claude={claude} />}
         {account && view === "rules" && <Rules account={account} canManage={canManage} />}
         {account && view === "data" && <Data account={account} acc={acc} user={user} canManage={canManage} onChanged={loadAccounts} />}

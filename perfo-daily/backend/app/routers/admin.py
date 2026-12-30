@@ -14,6 +14,7 @@ from ..config import settings
 from ..db import get_db
 from ..deps import current_user, require_account_access, require_role
 from ..models import (
+    DISMISS_WRONG,
     Account,
     AdsAdGroupDaily,
     AdsCampaignDaily,
@@ -159,7 +160,7 @@ def rule_stats(account: str, days: int = 60, user: User = Depends(require_role("
             s[v] += 1
     out = []
     for s in stats.values():
-        wrong = s["reasons"].get("bad_rule", 0) + s["reasons"].get("bad_data", 0)
+        wrong = sum(s["reasons"].get(k, 0) for k in DISMISS_WRONG)
         decided = s["done"] + wrong
         s["precision"] = round(s["done"] / decided, 2) if decided else None
         verified = s["improved"] + s["no_change"] + s["worse"]
